@@ -136,4 +136,90 @@ void main() {
     expect(late.totalScore, 150);
     expect(game.gameOver, isTrue);
   });
+
+  test('submitPlaceGuess adds district points and keeps the total score nonnegative', () {
+    final game = TopoGuessGame(random: Random(1));
+
+    final correctDistrict = game.submitPlaceGuess(
+      targetLat: 0,
+      targetLon: 0,
+      userLat: 0,
+      userLon: 0,
+      elapsed: Duration.zero,
+      isFinalGuess: false,
+      districtPoints: 50,
+    );
+    final incorrectDistrict = game.submitPlaceGuess(
+      targetLat: 0,
+      targetLon: 0,
+      userLat: 0,
+      userLon: 0,
+      elapsed: Duration.zero,
+      isFinalGuess: false,
+      districtPoints: -50,
+    );
+    final unknownDistrict = TopoGuessGame(random: Random(1)).submitPlaceGuess(
+      targetLat: 0,
+      targetLon: 0,
+      userLat: 0,
+      userLon: 0,
+      elapsed: const Duration(seconds: 30),
+      isFinalGuess: false,
+      districtPoints: -50,
+    );
+
+    expect(correctDistrict.points, 150);
+    expect(correctDistrict.hitPoints, 100);
+    expect(correctDistrict.districtPoints, 50);
+    expect(correctDistrict.totalScore, 150);
+    expect(incorrectDistrict.points, 50);
+    expect(incorrectDistrict.hitPoints, 100);
+    expect(incorrectDistrict.districtPoints, -50);
+    expect(incorrectDistrict.totalScore, 200);
+    expect(unknownDistrict.points, -50);
+    expect(unknownDistrict.totalScore, 0);
+  });
+
+  test('submitPlaceGuess scores only the enabled game mode', () {
+    final game = TopoGuessGame(random: Random(1));
+
+    final districtOnly = game.submitPlaceGuess(
+      targetLat: 0,
+      targetLon: 0,
+      userLat: 0,
+      userLon: 0,
+      elapsed: Duration.zero,
+      isFinalGuess: false,
+      hitModeEnabled: false,
+      districtPoints: 50,
+    );
+
+    expect(districtOnly.hitPoints, 0);
+    expect(districtOnly.districtPoints, 50);
+    expect(districtOnly.points, 50);
+    expect(districtOnly.totalScore, 50);
+  });
+
+  test('districtGuessPoints rewards correct answers and penalizes wrong or unknown answers', () {
+    expect(
+      TopoGuessGame.districtGuessPoints(selectedDistrict: 'Wola', targetDistrict: 'Wola'),
+      TopoGuessGame.districtGuessBonus,
+    );
+    expect(
+      TopoGuessGame.districtGuessPoints(selectedDistrict: 'Ochota', targetDistrict: 'Wola'),
+      -TopoGuessGame.districtGuessBonus,
+    );
+    expect(
+      TopoGuessGame.districtGuessPoints(selectedDistrict: 'Nie wiem', targetDistrict: 'Wola'),
+      -TopoGuessGame.districtGuessBonus,
+    );
+    expect(
+      TopoGuessGame.districtGuessPoints(selectedDistrict: null, targetDistrict: 'Wola'),
+      0,
+    );
+    expect(
+      TopoGuessGame.districtGuessPoints(selectedDistrict: 'Wola', targetDistrict: null),
+      0,
+    );
+  });
 }

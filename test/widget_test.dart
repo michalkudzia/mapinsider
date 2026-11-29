@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' show CameraViewportState, Point, Position;
 import 'package:mapinsider_flutter_app/main.dart';
+import 'package:mapinsider_flutter_app/mapinsider_ui.dart';
 
 void main() {
   testWidgets('Map screen builds with an injected map view', (WidgetTester tester) async {
@@ -23,7 +24,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: MapScreen(
-          cityViewports: {'Londyn': viewport},
+          cityViewports: {'Warszawa': viewport},
           mapViewBuilder: (viewport, onMapCreated, onStyleLoaded) {
             return const SizedBox(key: ValueKey('fake-map'));
           },
@@ -36,7 +37,111 @@ void main() {
     expect(find.byKey(const ValueKey('fake-map')), findsOneWidget);
     expect(find.text('Number of places'), findsOneWidget);
     expect(find.text('Zaloguj'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNWidgets(3));
-    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile).first).value, isTrue);
+    expect(find.byType(CheckboxListTile), findsNWidgets(7));
+    final pointsCheckbox = find.ancestor(
+      of: find.text('Pokaż punkty'),
+      matching: find.byType(CheckboxListTile),
+    );
+    expect(tester.widget<CheckboxListTile>(pointsCheckbox).value, isFalse);
+    await tester.ensureVisible(find.text('Pokaż punkty'));
+    await tester.tap(find.text('Pokaż punkty'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(pointsCheckbox).value, isTrue);
+
+    final districtsCheckbox = find.ancestor(
+      of: find.text('Pokaż dzielnice'),
+      matching: find.byType(CheckboxListTile),
+    );
+    expect(tester.widget<CheckboxListTile>(districtsCheckbox).value, isFalse);
+
+    await tester.ensureVisible(find.text('Pokaż dzielnice'));
+    await tester.tap(find.text('Pokaż dzielnice'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(districtsCheckbox).value, isTrue);
+
+    final districtModeCheckbox = find.ancestor(
+      of: find.text('Dzielnica'),
+      matching: find.byType(CheckboxListTile),
+    );
+    final hitModeCheckbox = find.ancestor(
+      of: find.text('Trafienie'),
+      matching: find.byType(CheckboxListTile),
+    );
+    expect(tester.widget<CheckboxListTile>(districtModeCheckbox).value, isTrue);
+    expect(tester.widget<CheckboxListTile>(hitModeCheckbox).value, isTrue);
+  });
+
+  testWidgets('target list stays visible and both selections can be changed', (WidgetTester tester) async {
+    final viewport = CameraViewportState(
+      center: Point(coordinates: Position(0, 0)),
+      zoom: 1,
+      bearing: 0,
+      pitch: 0,
+    );
+    final target = MapPlace(
+      name: 'Cel',
+      point: Point(coordinates: Position(0, 0)),
+    );
+    String? selectedDistrict = 'Nie wiem';
+    MapPlace? selectedTarget;
+    final otherTarget = MapPlace(
+      name: 'Drugi cel',
+      point: Point(coordinates: Position(1, 1)),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapInsiderUi(
+          cityViewports: {'Warszawa': viewport},
+          mapViewBuilder: (viewport, onMapCreated, onStyleLoaded) => const SizedBox(),
+          categoryKeys: const <String>[],
+          selectedCategories: const <String>{},
+          availablePlaceCount: 1,
+          targetCount: 1,
+          remainingTargets: [target, otherTarget],
+          selectedTarget: target,
+          isSubmittingGuess: false,
+          selectedCity: 'Warszawa',
+          showDistricts: false,
+          showPoints: false,
+          districtModeEnabled: true,
+          hitModeEnabled: true,
+          districtNames: const ['Wola', 'Ochota'],
+          selectedDistrict: selectedDistrict,
+          onToggleCategory: (category, selected) async {},
+          onToggleDistricts: (showDistricts) async {},
+          onTogglePoints: (showPoints) async {},
+          onToggleDistrictMode: (enabled) async {},
+          onToggleHitMode: (enabled) async {},
+          onSelectDistrict: (district) => selectedDistrict = district,
+          onPrepareNewRound: ({targetCount}) async {},
+          onSelectTarget: (place) async {
+            selectedTarget = place;
+          },
+          onSelectCity: (city) async {},
+          onMapCreated: (map) async {},
+          onStyleLoaded: (data) async {},
+        ),
+      ),
+    );
+
+    expect(find.text('Cel'), findsOneWidget);
+    expect(find.text('Drugi cel'), findsOneWidget);
+    expect(find.byType(RadioListTile<MapPlace>), findsNWidgets(2));
+    await tester.ensureVisible(find.text('Drugi cel'));
+    await tester.tap(find.text('Drugi cel'));
+    await tester.pumpAndSettle();
+    expect(selectedTarget, otherTarget);
+
+    final districtDropdown = find.byType(DropdownButton<String>);
+    final dropdown = tester.widget<DropdownButton<String>>(districtDropdown);
+    expect(dropdown.value, 'Nie wiem');
+    expect(dropdown.items!.first.value, 'Nie wiem');
+    await tester.ensureVisible(districtDropdown);
+    await tester.tap(districtDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wola').last);
+    await tester.pumpAndSettle();
+    expect(selectedDistrict, 'Wola');
   });
 }
