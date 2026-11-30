@@ -3,11 +3,15 @@ import 'dart:math';
 final class PlaceGuessResult {
   const PlaceGuessResult({
     required this.distanceMeters,
+    required this.hitPoints,
+    required this.districtPoints,
     required this.points,
     required this.totalScore,
   });
 
   final double distanceMeters;
+  final int hitPoints;
+  final int districtPoints;
   final int points;
   final int totalScore;
 }
@@ -19,6 +23,15 @@ class TopoGuessGame {
   final Random _random;
 
   static const int initialTargetCount = 5;
+  static const int districtGuessBonus = 50;
+
+  static int districtGuessPoints({
+    required String? selectedDistrict,
+    required String? targetDistrict,
+  }) {
+    if (selectedDistrict == null || targetDistrict == null) return 0;
+    return selectedDistrict == targetDistrict ? districtGuessBonus : -districtGuessBonus;
+  }
 
   int score = 0;
   int attempts = 0;
@@ -98,13 +111,16 @@ class TopoGuessGame {
     required double userLon,
     required Duration elapsed,
     required bool isFinalGuess,
+    bool hitModeEnabled = true,
+    int districtPoints = 0,
   }) {
     attempts++;
     final distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
-    final distancePoints = max(0, (100 - (distanceMeters / 10)).round());
+    final distancePoints = hitModeEnabled ? max(0, (100 - (distanceMeters / 10)).round()) : 0;
     final timeMultiplier = (1 - elapsed.inMilliseconds / 30000).clamp(0.0, 1.0);
-    final points = (distancePoints * timeMultiplier).round();
-    score += points;
+    final hitPoints = (distancePoints * timeMultiplier).round();
+    final points = hitPoints + districtPoints;
+    score = max(0, score + points);
     gameOver = isFinalGuess;
 
     final resultMsg = "Próba $attempts: Dystans to ${distanceMeters.toStringAsFixed(0)}m. Zdobyto: $points pkt.";
@@ -112,6 +128,8 @@ class TopoGuessGame {
 
     return PlaceGuessResult(
       distanceMeters: distanceMeters,
+      hitPoints: hitPoints,
+      districtPoints: districtPoints,
       points: points,
       totalScore: score,
     );
