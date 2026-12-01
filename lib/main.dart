@@ -175,9 +175,16 @@ class _MapScreenState extends State<MapScreen> {
   int _targetCount = 1;
   final _guessTimer = Stopwatch();
   bool _isSubmittingGuess = false;
+  String? _guessSummary;
   int _citySelectionVersion = 0;
 
+  void _clearGuessSummary() {
+    if (_guessSummary == null) return;
+    setState(() => _guessSummary = null);
+  }
+
   Future<void> _selectCity(String city) async {
+    _clearGuessSummary();
     final viewport = widget.cityViewports[city];
     if (viewport == null) {
       throw StateError('Brak konfiguracji viewportu dla miasta "$city".');
@@ -241,7 +248,12 @@ class _MapScreenState extends State<MapScreen> {
     await _renderSelectedPlaces();
   }
 
+<<<<<<< Updated upstream
   Future<void> _selectCategory(String category) async {
+=======
+  Future<void> _toggleCategory(String category, bool selected) async {
+    _clearGuessSummary();
+>>>>>>> Stashed changes
     if (!_categoryDataKeys.containsKey(category)) {
       throw StateError('Nieznana kategoria miejsc "$category".');
     }
@@ -257,6 +269,7 @@ class _MapScreenState extends State<MapScreen> {
     await _renderSelectedPlaces();
   }
 
+<<<<<<< Updated upstream
   Future<void> _startNewRound({int? targetCount}) async {
     final placesByCategory = _placesByCategory;
     final places = placesByCategory?[_categoryDataKeys[_selectedCategory]!];
@@ -272,12 +285,76 @@ class _MapScreenState extends State<MapScreen> {
       });
       await _guessLineLayer.clear(_mapboxMap);
       return;
+=======
+  Future<void> _toggleDistricts(bool showDistricts) async {
+    _clearGuessSummary();
+    setState(() => _showDistricts = showDistricts);
+
+    final mapboxMap = _mapboxMap;
+    if (mapboxMap == null || !_isStyleLoaded) return;
+    await _dzielniceBoundaryLayer.setVisible(mapboxMap, showDistricts);
+  }
+
+  Future<void> _togglePoints(bool showPoints) async {
+    _clearGuessSummary();
+    setState(() => _showPoints = showPoints);
+
+    final mapboxMap = _mapboxMap;
+    if (mapboxMap == null || !_isStyleLoaded) return;
+    await _mapMarkers.setPlacesVisible(mapboxMap, showPoints);
+  }
+
+  Future<void> _toggleDistrictMode(bool enabled) async {
+    _clearGuessSummary();
+    setState(() {
+      _districtModeEnabled = enabled;
+      _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+    });
+  }
+
+  Future<void> _toggleHitMode(bool enabled) async {
+    _clearGuessSummary();
+    setState(() => _hitModeEnabled = enabled);
+  }
+
+  void _selectDistrict(String? district) {
+    _clearGuessSummary();
+    setState(() => _selectedDistrict = district ?? DzielniceBoundaryLayer.unknownAnswer);
+  }
+
+  List<MapPlace> _placesForSelectedCategories(
+    Map<String, List<MapPlace>>? placesByCategory, {
+    required String city,
+  }) {
+    if (placesByCategory == null) return [];
+
+    final places = <MapPlace>[];
+    for (final category in _selectedCategories) {
+      final dataKey = _categoryDataKeys[category];
+      if (dataKey == null) {
+        throw StateError('Nieznana kategoria miejsc "$category".');
+      }
+
+      final categoryPlaces = placesByCategory[dataKey];
+      if (categoryPlaces == null) {
+        throw StateError('Plik dla miasta "$city" nie zawiera kategorii "$dataKey".');
+      }
+      places.addAll(categoryPlaces);
+>>>>>>> Stashed changes
     }
 
+<<<<<<< Updated upstream
     final count = (targetCount ?? _targetCount).clamp(1, places.length).toInt();
     final targets = _game.chooseRandomTargets(
       category: _selectedCategory,
       count: count,
+=======
+  Future<void> _prepareNewRound({int? targetCount}) async {
+    _clearGuessSummary();
+    final targets = _game.startNewRound(
+      categories: _selectedCategories,
+      targetCount: targetCount ?? _targetCount,
+>>>>>>> Stashed changes
       categoryDataKeys: _categoryDataKeys,
       placesByCategory: placesByCategory,
     );
@@ -294,8 +371,17 @@ class _MapScreenState extends State<MapScreen> {
     await _guessLineLayer.clear(_mapboxMap);
   }
 
+<<<<<<< Updated upstream
   Future<void> _selectTarget(_Place target) async {
     setState(() => _selectedTarget = target);
+=======
+  Future<void> _selectTarget(MapPlace target) async {
+    _clearGuessSummary();
+    setState(() {
+      _selectedTarget = target;
+      _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+    });
+>>>>>>> Stashed changes
     _guessTimer
       ..stop()
       ..reset()
@@ -330,6 +416,12 @@ class _MapScreenState extends State<MapScreen> {
       setState(() {
         _remainingTargets = remainingTargets;
         _selectedTarget = remainingTargets.isEmpty ? null : remainingTargets.first;
+<<<<<<< Updated upstream
+=======
+        _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+        _guessSummary =
+            'Podsumowanie: trafienie ${_game.totalHitPoints} pkt • dzielnica ${_game.totalDistrictPoints} pkt • łącznie ${_game.score} pkt.';
+>>>>>>> Stashed changes
       });
       _guessTimer
         ..stop()
@@ -422,6 +514,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+<<<<<<< Updated upstream
     final availablePlaceCount = _placesByCategory?[_categoryDataKeys[_selectedCategory]!]?.length ?? 0;
 
     return Scaffold(
@@ -537,6 +630,43 @@ class _MapScreenState extends State<MapScreen> {
           );
         },
       ),
+=======
+    final availablePlaceCount = _placesForSelectedCategories(_placesByCategory, city: _selectedCity).length;
+    return MapInsiderUi(
+      cityViewports: widget.cityViewports,
+      mapViewBuilder: widget.mapViewBuilder,
+      categoryKeys: _categoryDataKeys.keys,
+      selectedCategories: _selectedCategories,
+      availablePlaceCount: availablePlaceCount,
+      targetCount: _targetCount,
+      remainingTargets: _remainingTargets,
+      selectedTarget: _selectedTarget,
+      isSubmittingGuess: _isSubmittingGuess,
+      selectedCity: _selectedCity,
+      showDistricts: _showDistricts,
+      showPoints: _showPoints,
+      districtModeEnabled: _districtModeEnabled,
+      hitModeEnabled: _hitModeEnabled,
+      guessSummary: _guessSummary,
+      districtNames: _districtModeEnabled && _selectedCity == 'Warszawa' ? _dzielniceBoundaryLayer.districtNames : const [],
+      selectedDistrict: _selectedDistrict,
+      onToggleCategory: _toggleCategory,
+      onToggleDistricts: _toggleDistricts,
+      onTogglePoints: _togglePoints,
+      onToggleDistrictMode: _toggleDistrictMode,
+      onToggleHitMode: _toggleHitMode,
+      onSelectDistrict: _selectDistrict,
+      onPrepareNewRound: _prepareNewRound,
+      onSelectTarget: _selectTarget,
+      onSelectCity: _selectCity,
+      onMapCreated: _onMapCreated,
+      onStyleLoaded: _onStyleLoaded,
+      session: widget.session,
+      onLogin: widget.onLogin,
+      onLogout: widget.onLogout,
+      isAuthenticating: widget.isAuthenticating,
+      authError: widget.authError,
+>>>>>>> Stashed changes
     );
   }
 }
