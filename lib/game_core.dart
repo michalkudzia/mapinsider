@@ -107,6 +107,7 @@ class TopoGuessGame {
     double distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
 
     // Punktacja: im bliżej celu, tym więcej punktów
+    int points = max(0, ((5000 - distanceMeters)/50).round());
     score += points;
 
     String resultMsg = "Próba $attempts: Dystans to ${distanceMeters.toStringAsFixed(0)}m. Zdobyto: $points pkt.";
