@@ -106,6 +106,7 @@ void main() {
           showPoints: false,
           districtModeEnabled: true,
           hitModeEnabled: true,
+          guessSummary: 'Podsumowanie: trafienie 100 pkt • dzielnica 50 pkt • łącznie 150 pkt.',
           districtNames: const ['Wola', 'Ochota'],
           selectedDistrict: selectedDistrict,
           onToggleCategory: (category, selected) async {},
@@ -127,6 +128,8 @@ void main() {
 
     expect(find.text('Cel'), findsOneWidget);
     expect(find.text('Drugi cel'), findsOneWidget);
+    expect(find.text('Podsumowanie rundy'), findsOneWidget);
+    expect(find.text('Podsumowanie: trafienie 100 pkt • dzielnica 50 pkt • łącznie 150 pkt.'), findsOneWidget);
     expect(find.byType(RadioListTile<MapPlace>), findsNWidgets(2));
     await tester.ensureVisible(find.text('Drugi cel'));
     await tester.tap(find.text('Drugi cel'));
