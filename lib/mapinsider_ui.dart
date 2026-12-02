@@ -31,6 +31,7 @@ class MapInsiderUi extends StatefulWidget {
     required this.showPoints,
     required this.districtModeEnabled,
     required this.hitModeEnabled,
+    this.guessSummary,
     required this.districtNames,
     required this.selectedDistrict,
     required this.onToggleCategory,
@@ -66,6 +67,7 @@ class MapInsiderUi extends StatefulWidget {
   final bool showPoints;
   final bool districtModeEnabled;
   final bool hitModeEnabled;
+  final String? guessSummary;
   final List<String> districtNames;
   final String? selectedDistrict;
   final Future<void> Function(String category, bool selected) onToggleCategory;
@@ -280,6 +282,18 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                             Text(
                               widget.authError!,
                               style: TextStyle(color: Theme.of(context).colorScheme.error),
+                            ),
+                          ],
+                          if (widget.guessSummary != null) ...[
+                            const Divider(height: 24),
+                            Text(
+                              'Podsumowanie rundy',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.guessSummary!,
+                              style: Theme.of(context).textTheme.bodyMedium,
                             ),
                           ],
                           const Divider(height: 24),
