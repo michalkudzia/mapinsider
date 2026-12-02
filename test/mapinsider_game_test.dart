@@ -200,33 +200,6 @@ void main() {
     expect(districtOnly.totalScore, 50);
   });
 
-  test('submitPlaceGuess sums hit and district points across guesses', () {
-    final game = TopoGuessGame(random: Random(1));
-
-    game.submitPlaceGuess(
-      targetLat: 0,
-      targetLon: 0,
-      userLat: 0,
-      userLon: 0,
-      elapsed: Duration.zero,
-      isFinalGuess: false,
-      districtPoints: 50,
-    );
-    game.submitPlaceGuess(
-      targetLat: 0,
-      targetLon: 0,
-      userLat: 0,
-      userLon: 0,
-      elapsed: Duration.zero,
-      isFinalGuess: true,
-      districtPoints: -50,
-    );
-
-    expect(game.totalHitPoints, 200);
-    expect(game.totalDistrictPoints, 0);
-    expect(game.score, 200);
-  });
-
   test('districtGuessPoints rewards correct answers and penalizes wrong or unknown answers', () {
     expect(
       TopoGuessGame.districtGuessPoints(selectedDistrict: 'Wola', targetDistrict: 'Wola'),

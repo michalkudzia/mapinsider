@@ -3,11 +3,15 @@ import 'dart:math';
 final class PlaceGuessResult {
   const PlaceGuessResult({
     required this.distanceMeters,
+    required this.hitPoints,
+    required this.districtPoints,
     required this.points,
     required this.totalScore,
   });
 
   final double distanceMeters;
+  final int hitPoints;
+  final int districtPoints;
   final int points;
   final int totalScore;
 }
@@ -18,9 +22,18 @@ class TopoGuessGame {
   final String targetName;
   final Random _random;
 
+  static const int initialTargetCount = 5;
+  static const int districtGuessBonus = 50;
+
+  static int districtGuessPoints({
+    required String? selectedDistrict,
+    required String? targetDistrict,
+  }) {
+    if (selectedDistrict == null || targetDistrict == null) return 0;
+    return selectedDistrict == targetDistrict ? districtGuessBonus : -districtGuessBonus;
+  }
+
   int score = 0;
-  int totalHitPoints = 0;
-  int totalDistrictPoints = 0;
   int attempts = 0;
   bool gameOver = false;
   List<String> log = [];
@@ -57,10 +70,35 @@ class TopoGuessGame {
     return shuffledPlaces.take(count).toList();
   }
 
+  List<T> startNewRound<T>({
+    required Iterable<String> categories,
+    required int targetCount,
+    required Map<String, String> categoryDataKeys,
+    required Map<String, List<T>>? placesByCategory,
+  }) {
+    final places = <T>[];
+    for (final category in categories) {
+      final dataKey = categoryDataKeys[category];
+      if (dataKey == null) {
+        throw StateError('Nieznana kategoria miejsc "$category".');
+      }
+
+      places.addAll(placesByCategory?[dataKey] ?? []);
+    }
+
+    if (places.isEmpty) {
+      reset();
+      return [];
+    }
+
+    final count = targetCount.clamp(1, places.length).toInt();
+    final shuffledPlaces = List<T>.of(places)..shuffle(_random);
+    reset();
+    return shuffledPlaces.take(count).toList();
+  }
+
   void reset() {
     score = 0;
-    totalHitPoints = 0;
-    totalDistrictPoints = 0;
     attempts = 0;
     gameOver = false;
     log = ["Rozpoczęto grę topograficzną z Mapbox!"];
@@ -73,23 +111,16 @@ class TopoGuessGame {
     required double userLon,
     required Duration elapsed,
     required bool isFinalGuess,
+    bool hitModeEnabled = true,
+    int districtPoints = 0,
   }) {
     attempts++;
     final distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
-<<<<<<< Updated upstream:lib/game_core.dart
-    final distancePoints = max(0, (100 - (distanceMeters / 10)).round());
-    final timeMultiplier = (1 - elapsed.inMilliseconds / 30000).clamp(0.0, 1.0);
-    final points = (distancePoints * timeMultiplier).round();
-    score += points;
-=======
-    final distancePoints = hitModeEnabled ? max(0, ((5000 - distanceMeters)/50).round()) : 0;
+    final distancePoints = hitModeEnabled ? max(0, (100 - (distanceMeters / 10)).round()) : 0;
     final timeMultiplier = (1 - elapsed.inMilliseconds / 30000).clamp(0.0, 1.0);
     final hitPoints = (distancePoints * timeMultiplier).round();
     final points = hitPoints + districtPoints;
-    totalHitPoints += hitPoints;
-    totalDistrictPoints += districtPoints;
     score = max(0, score + points);
->>>>>>> Stashed changes:lib/mapinsider_game.dart
     gameOver = isFinalGuess;
 
     final resultMsg = "Próba $attempts: Dystans to ${distanceMeters.toStringAsFixed(0)}m. Zdobyto: $points pkt.";
@@ -97,6 +128,8 @@ class TopoGuessGame {
 
     return PlaceGuessResult(
       distanceMeters: distanceMeters,
+      hitPoints: hitPoints,
+      districtPoints: districtPoints,
       points: points,
       totalScore: score,
     );
@@ -107,7 +140,7 @@ class TopoGuessGame {
     double distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
 
     // Punktacja: im bliżej celu, tym więcej punktów
-    int points = max(0, ((5000 - distanceMeters)/50).round());
+    int points = max(0, (100 - (distanceMeters / 10)).round());
     score += points;
 
     String resultMsg = "Próba $attempts: Dystans to ${distanceMeters.toStringAsFixed(0)}m. Zdobyto: $points pkt.";
