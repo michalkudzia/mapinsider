@@ -32,6 +32,8 @@ final class MapMarkers {
   PointAnnotationManager? _tapMarkerManager;
   PointAnnotationManager? _placeMarkerManager;
   Uint8List? _markerImage;
+  List<Point> _places = [];
+  bool _showPlaces = false;
 
   Future<void> onMapCreated(MapboxMap mapboxMap) async {
     if (!kIsWeb) {
@@ -108,14 +110,13 @@ final class MapMarkers {
     );
   }
 
-  Future<void> renderPlaces(
-    MapboxMap mapboxMap,
-    List<Point> places,
-  ) async {
+  Future<void> renderPlaces(MapboxMap mapboxMap, List<Point> places, {required bool showPlaces}) async {
     final markerImage = _markerImage;
     if (markerImage == null) {
       throw StateError('Obraz markera nie został jeszcze utworzony.');
     }
+    _places = List.of(places);
+    _showPlaces = showPlaces;
 
     if (kIsWeb) {
       final geoJson = jsonEncode({
@@ -152,6 +153,11 @@ final class MapMarkers {
           ),
         );
       }
+      await mapboxMap.setStyleLayerProperty(
+        _placesLayerId,
+        'visibility',
+        _showPlaces ? 'visible' : 'none',
+      );
       return;
     }
 
@@ -160,10 +166,39 @@ final class MapMarkers {
       throw StateError('Menedżer markerów miejsc nie został zainicjalizowany.');
     }
 
+    await _renderNativePlaces(annotationManager);
+  }
+
+  Future<void> setPlacesVisible(MapboxMap mapboxMap, bool visible) async {
+    _showPlaces = visible;
+    if (kIsWeb) {
+      if (await mapboxMap.styleLayerExists(_placesLayerId)) {
+        await mapboxMap.setStyleLayerProperty(
+          _placesLayerId,
+          'visibility',
+          visible ? 'visible' : 'none',
+        );
+      }
+      return;
+    }
+
+    final annotationManager = _placeMarkerManager;
+    if (annotationManager == null) {
+      throw StateError('Menedżer markerów miejsc nie został zainicjalizowany.');
+    }
+    await _renderNativePlaces(annotationManager);
+  }
+
+  Future<void> _renderNativePlaces(PointAnnotationManager annotationManager) async {
     await annotationManager.deleteAll();
     await annotationManager.setIconAllowOverlap(true);
+    if (!_showPlaces || _places.isEmpty) return;
+    final markerImage = _markerImage;
+    if (markerImage == null) {
+      throw StateError('Obraz markera nie został jeszcze utworzony.');
+    }
     await annotationManager.createMulti(
-      places
+      _places
           .map(
             (point) => PointAnnotationOptions(
               geometry: point,
