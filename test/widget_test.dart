@@ -35,6 +35,11 @@ void main() {
 
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.byKey(const ValueKey('fake-map')), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-backdrop')), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Number of places'), findsOneWidget);
     expect(find.text('Zaloguj'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsNWidgets(7));
@@ -58,6 +63,10 @@ void main() {
     await tester.tap(find.text('Pokaż dzielnice'));
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(districtsCheckbox).value, isTrue);
+    final backdropRect = tester.getRect(find.byKey(const ValueKey('settings-backdrop')));
+    await tester.tapAt(Offset(backdropRect.left + 10, backdropRect.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-backdrop')), findsNothing);
 
     final districtModeCheckbox = find.ancestor(
       of: find.text('Dzielnica'),
