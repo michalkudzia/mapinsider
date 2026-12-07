@@ -1,5 +1,7 @@
 import 'dart:math';
 
+enum GuessTimerScope { round, place }
+
 final class PlaceGuessResult {
   const PlaceGuessResult({
     required this.distanceMeters,
@@ -111,13 +113,18 @@ class TopoGuessGame {
     required double userLon,
     required Duration elapsed,
     required bool isFinalGuess,
+    Duration timeLimit = const Duration(seconds: 30),
     bool hitModeEnabled = true,
     int districtPoints = 0,
   }) {
+    if (timeLimit <= Duration.zero) {
+      throw ArgumentError.value(timeLimit, 'timeLimit', 'Must be greater than zero.');
+    }
+
     attempts++;
     final distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
     final distancePoints = hitModeEnabled ? max(0, (100 - (distanceMeters / 10)).round()) : 0;
-    final timeMultiplier = (1 - elapsed.inMilliseconds / 30000).clamp(0.0, 1.0);
+    final timeMultiplier = (1 - elapsed.inMilliseconds / timeLimit.inMilliseconds).clamp(0.0, 1.0);
     final hitPoints = (distancePoints * timeMultiplier).round();
     final points = hitPoints + districtPoints;
     score = max(0, score + points);

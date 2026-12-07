@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' show CameraViewportState, Point, Position;
 import 'package:mapinsider_flutter_app/main.dart';
+import 'package:mapinsider_flutter_app/mapinsider_game.dart';
 import 'package:mapinsider_flutter_app/mapinsider_ui.dart';
 
 void main() {
@@ -35,13 +36,39 @@ void main() {
 
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.byKey(const ValueKey('fake-map')), findsOneWidget);
-    expect(find.byTooltip('Settings'), findsOneWidget);
-    await tester.tap(find.byTooltip('Settings'));
+    expect(find.byTooltip('Ustawienia'), findsOneWidget);
+    expect(find.text('Miejsca do zgadywania'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ustawienia'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-backdrop')), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Number of places'), findsOneWidget);
+    expect(find.text('Ustawienia'), findsOneWidget);
+    expect(find.text('Zakres czasu'), findsOneWidget);
+    expect(find.text('Runda'), findsOneWidget);
+    expect(find.text('Miejsce'), findsOneWidget);
+    expect(find.text('Czas'), findsOneWidget);
+    expect(tester.widget<DropdownButton<int>>(find.byKey(const ValueKey('round-time-limit'))).value, 30);
+    expect(find.text('Pokaż punkty'), findsNothing);
+    expect(find.text('Liczba miejsc'), findsNothing);
     expect(find.text('Zaloguj'), findsOneWidget);
+    await tester.tap(find.text('Runda'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RadioListTile<GuessTimerScope>), findsNWidgets(2));
+    expect(
+      tester.widget<RadioGroup<GuessTimerScope>>(find.byType(RadioGroup<GuessTimerScope>)).groupValue,
+      GuessTimerScope.round,
+    );
+    final timeLimitDropdown = find.byKey(const ValueKey('round-time-limit'));
+    await tester.tap(timeLimitDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('60 s').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<int>>(timeLimitDropdown).value, 60);
+    final backdropRect = tester.getRect(find.byKey(const ValueKey('settings-backdrop')));
+    await tester.tapAt(Offset(backdropRect.left + 10, backdropRect.center.dy));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ustawienia gry'));
+    await tester.pumpAndSettle();
     expect(find.byType(CheckboxListTile), findsNWidgets(7));
     final pointsCheckbox = find.ancestor(
       of: find.text('Pokaż punkty'),
@@ -63,10 +90,6 @@ void main() {
     await tester.tap(find.text('Pokaż dzielnice'));
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(districtsCheckbox).value, isTrue);
-    final backdropRect = tester.getRect(find.byKey(const ValueKey('settings-backdrop')));
-    await tester.tapAt(Offset(backdropRect.left + 10, backdropRect.center.dy));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('settings-backdrop')), findsNothing);
 
     final districtModeCheckbox = find.ancestor(
       of: find.text('Dzielnica'),
@@ -117,12 +140,16 @@ void main() {
           hitModeEnabled: true,
           districtNames: const ['Wola', 'Ochota'],
           selectedDistrict: selectedDistrict,
+          guessTimerScope: GuessTimerScope.place,
+          timeLimitSeconds: 30,
           onToggleCategory: (category, selected) async {},
           onToggleDistricts: (showDistricts) async {},
           onTogglePoints: (showPoints) async {},
           onToggleDistrictMode: (enabled) async {},
           onToggleHitMode: (enabled) async {},
           onSelectDistrict: (district) => selectedDistrict = district,
+          onGuessTimerScopeChanged: (scope) {},
+          onTimeLimitChanged: (seconds) {},
           onPrepareNewRound: ({targetCount}) async {},
           onSelectTarget: (place) async {
             selectedTarget = place;
@@ -136,6 +163,7 @@ void main() {
 
     expect(find.text('Cel'), findsOneWidget);
     expect(find.text('Drugi cel'), findsOneWidget);
+    expect(find.textContaining('Dzielnica celu'), findsOneWidget);
     expect(find.byType(RadioListTile<MapPlace>), findsNWidgets(2));
     await tester.ensureVisible(find.text('Drugi cel'));
     await tester.tap(find.text('Drugi cel'));

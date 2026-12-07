@@ -137,6 +137,22 @@ void main() {
     expect(game.gameOver, isTrue);
   });
 
+  test('submitPlaceGuess uses the configured time limit', () {
+    final game = TopoGuessGame(random: Random(1));
+
+    final halfway = game.submitPlaceGuess(
+      targetLat: 0,
+      targetLon: 0,
+      userLat: 0,
+      userLon: 0,
+      elapsed: const Duration(seconds: 30),
+      isFinalGuess: false,
+      timeLimit: const Duration(seconds: 60),
+    );
+
+    expect(halfway.hitPoints, 50);
+  });
+
   test('submitPlaceGuess adds district points and keeps the total score nonnegative', () {
     final game = TopoGuessGame(random: Random(1));
 
