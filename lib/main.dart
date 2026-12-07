@@ -278,7 +278,6 @@ class _MapScreenState extends State<MapScreen> {
     if (mapboxMap == null) return;
     _isStyleLoaded = false;
 
-    await _mapMarkers.onStyleLoaded(mapboxMap);
     await _guessLineLayer.onStyleLoaded(mapboxMap);
     await _dzielniceBoundaryLayer.onStyleLoaded(mapboxMap);
     await _dzielniceBoundaryLayer.setVisible(mapboxMap, _showDistricts);
