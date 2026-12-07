@@ -1,10 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
-import 'package:material_ui/material_ui.dart' show Colors, Offset, Paint, Path, Radius;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 double calculateStraightLineDistanceKm(Point target, Point clickedPoint) {
@@ -26,41 +23,25 @@ final class MapMarkers {
   static const _placesSourceId = 'city-places-source';
   static const _placesLayerId = 'city-places-layer';
   static const _tapMarkerSourceId = 'marker-source';
-  static const _tapMarkerLayerId = 'marker-source';
-  static const _markerImageId = 'custom-icon-id';
+  static const _tapMarkerLayerId = 'tap-marker-layer';
+  static const _markerColor = 0xFFF44336;
+  static const _markerStrokeColor = 0xFFFFFFFF;
+  static const _markerRadius = 8.0;
+  static const _markerStrokeWidth = 2.0;
 
-  PointAnnotationManager? _tapMarkerManager;
-  PointAnnotationManager? _placeMarkerManager;
-  Uint8List? _markerImage;
+  CircleAnnotationManager? _tapMarkerManager;
+  CircleAnnotationManager? _placeMarkerManager;
   List<Point> _places = [];
   bool _showPlaces = false;
 
   Future<void> onMapCreated(MapboxMap mapboxMap) async {
     if (!kIsWeb) {
-      _tapMarkerManager = await mapboxMap.annotations.createPointAnnotationManager();
-      _placeMarkerManager = await mapboxMap.annotations.createPointAnnotationManager();
+      _tapMarkerManager = await mapboxMap.annotations.createCircleAnnotationManager();
+      _placeMarkerManager = await mapboxMap.annotations.createCircleAnnotationManager();
     }
-
-    _markerImage = await _createMarkerImage();
-  }
-
-  Future<void> onStyleLoaded(MapboxMap mapboxMap) async {
-    final markerImage = _markerImage ?? await _createMarkerImage();
-    _markerImage = markerImage;
-
-    await mapboxMap.addImage(
-      _markerImageId,
-      1.0,
-      StyleImage.bytes(markerImage),
-    );
   }
 
   Future<void> addTapMarker(MapboxMap mapboxMap, Point point) async {
-    final markerImage = _markerImage;
-    if (markerImage == null) {
-      throw StateError('Obraz markera nie został jeszcze utworzony.');
-    }
-
     if (kIsWeb) {
       final existingSource = await mapboxMap.getSource(_tapMarkerSourceId);
       if (existingSource is GeoJsonSource) {
@@ -82,13 +63,7 @@ final class MapMarkers {
             }),
           ),
         );
-        await mapboxMap.addLayer(
-          SymbolLayer(
-            id: _tapMarkerLayerId,
-            sourceId: _tapMarkerSourceId,
-            iconImage: _markerImageId,
-          ),
-        );
+        await _addWebCircleLayer(mapboxMap, _tapMarkerSourceId, _tapMarkerLayerId);
       } else {
         throw StateError('Źródło $_tapMarkerSourceId nie jest źródłem GeoJSON.');
       }
@@ -100,21 +75,10 @@ final class MapMarkers {
       throw StateError('Menedżer markerów nie został zainicjalizowany.');
     }
 
-    await annotationManager.create(
-      PointAnnotationOptions(
-        geometry: point,
-        image: markerImage,
-        iconAnchor: IconAnchor.BOTTOM,
-        iconSize: 0.7,
-      ),
-    );
+    await annotationManager.create(_circleAnnotation(point));
   }
 
   Future<void> renderPlaces(MapboxMap mapboxMap, List<Point> places, {required bool showPlaces}) async {
-    final markerImage = _markerImage;
-    if (markerImage == null) {
-      throw StateError('Obraz markera nie został jeszcze utworzony.');
-    }
     _places = List.of(places);
     _showPlaces = showPlaces;
 
@@ -144,14 +108,7 @@ final class MapMarkers {
       }
 
       if (!await mapboxMap.styleLayerExists(_placesLayerId)) {
-        await mapboxMap.addLayer(
-          SymbolLayer(
-            id: _placesLayerId,
-            sourceId: _placesSourceId,
-            iconImage: _markerImageId,
-            iconAllowOverlap: true,
-          ),
-        );
+        await _addWebCircleLayer(mapboxMap, _placesSourceId, _placesLayerId);
       }
       await mapboxMap.setStyleLayerProperty(
         _placesLayerId,
@@ -189,56 +146,32 @@ final class MapMarkers {
     await _renderNativePlaces(annotationManager);
   }
 
-  Future<void> _renderNativePlaces(PointAnnotationManager annotationManager) async {
+  Future<void> _renderNativePlaces(CircleAnnotationManager annotationManager) async {
     await annotationManager.deleteAll();
-    await annotationManager.setIconAllowOverlap(true);
     if (!_showPlaces || _places.isEmpty) return;
-    final markerImage = _markerImage;
-    if (markerImage == null) {
-      throw StateError('Obraz markera nie został jeszcze utworzony.');
-    }
-    await annotationManager.createMulti(
-      _places
-          .map(
-            (point) => PointAnnotationOptions(
-              geometry: point,
-              image: markerImage,
-              iconAnchor: IconAnchor.BOTTOM,
-              iconSize: 0.7,
-            ),
-          )
-          .toList(),
+    await annotationManager.createMulti(_places.map(_circleAnnotation).toList());
+  }
+
+  Future<void> _addWebCircleLayer(MapboxMap mapboxMap, String sourceId, String layerId) async {
+    await mapboxMap.addLayer(
+      CircleLayer(
+        id: layerId,
+        sourceId: sourceId,
+        circleColor: _markerColor,
+        circleRadius: _markerRadius,
+        circleStrokeColor: _markerStrokeColor,
+        circleStrokeWidth: _markerStrokeWidth,
+      ),
     );
   }
 
-  Future<Uint8List> _createMarkerImage() async {
-    const size = 64.0;
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    final markerPaint = Paint()..color = Colors.red;
-    final markerPath = Path()
-      ..moveTo(32, 60)
-      ..lineTo(16, 32)
-      ..arcToPoint(const Offset(48, 32), radius: const Radius.circular(16), clockwise: false)
-      ..close();
-
-    debugPrint('Creating marker image with size: $size');
-
-    canvas.drawPath(markerPath, markerPaint);
-    canvas.drawCircle(const Offset(32, 25), 10, Paint()..color = Colors.white);
-
-    final image = await recorder.endRecording().toImage(size.toInt(), size.toInt());
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-
-    debugPrint('Marker image created with dimensions: ${image.width}x${image.height}');
-    debugPrint('Marker image created with size: ${byteData?.lengthInBytes} bytes');
-    debugPrint('Marker image created with format: ${ui.ImageByteFormat.png}');
-    debugPrint('Marker image created with color: ${markerPaint.color}');
-
-    if (byteData == null) {
-      throw StateError('Nie udało się wygenerować obrazu markera.');
-    }
-    return byteData.buffer.asUint8List();
+  CircleAnnotationOptions _circleAnnotation(Point point) {
+    return CircleAnnotationOptions(
+      geometry: point,
+      circleColor: _markerColor,
+      circleRadius: _markerRadius,
+      circleStrokeColor: _markerStrokeColor,
+      circleStrokeWidth: _markerStrokeWidth,
+    );
   }
 }
