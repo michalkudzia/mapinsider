@@ -210,6 +210,8 @@ class _MapScreenState extends State<MapScreen> {
   bool _showPoints = false;
   bool _districtModeEnabled = true;
   bool _hitModeEnabled = true;
+  GuessTimerScope _guessTimerScope = GuessTimerScope.place;
+  int _timeLimitSeconds = 30;
   Map<String, List<MapPlace>>? _placesByCategory;
   bool _isStyleLoaded = false;
   String _selectedCity = 'Warszawa';
@@ -219,6 +221,7 @@ class _MapScreenState extends State<MapScreen> {
   String _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
   int _targetCount = TopoGuessGame.initialTargetCount;
   final _guessTimer = Stopwatch();
+  final _roundTimer = Stopwatch();
   bool _isSubmittingGuess = false;
   int _citySelectionVersion = 0;
 
@@ -370,7 +373,13 @@ class _MapScreenState extends State<MapScreen> {
     _guessTimer
       ..stop()
       ..reset();
-    if (targets.isNotEmpty) _guessTimer.start();
+    _roundTimer
+      ..stop()
+      ..reset();
+    if (targets.isNotEmpty) {
+      _guessTimer.start();
+      _roundTimer.start();
+    }
 
     setState(() {
       _targetCount = targets.isEmpty ? 1 : targets.length;
@@ -410,7 +419,7 @@ class _MapScreenState extends State<MapScreen> {
 
     setState(() => _isSubmittingGuess = true);
     try {
-      final elapsed = _guessTimer.elapsed;
+      final elapsed = _guessTimerScope == GuessTimerScope.round ? _roundTimer.elapsed : _guessTimer.elapsed;
       await _mapMarkers.addTapMarker(mapboxMap, clickedPoint);
       _guessLineLayer.setClickedPoint(clickedPoint);
       await _guessLineLayer.update(mapboxMap, targetPoint: target.point);
@@ -433,6 +442,7 @@ class _MapScreenState extends State<MapScreen> {
         userLon: clickedPoint.coordinates.lng.toDouble(),
         elapsed: elapsed,
         isFinalGuess: isFinalGuess,
+        timeLimit: Duration(seconds: _timeLimitSeconds),
         hitModeEnabled: _hitModeEnabled,
         districtPoints: districtPoints,
       );
@@ -448,7 +458,11 @@ class _MapScreenState extends State<MapScreen> {
       _guessTimer
         ..stop()
         ..reset();
-      if (remainingTargets.isNotEmpty) _guessTimer.start();
+      if (remainingTargets.isNotEmpty) {
+        _guessTimer.start();
+      } else {
+        _roundTimer.stop();
+      }
 
       final districtResult = !_districtModeEnabled
           ? ''
@@ -565,12 +579,16 @@ class _MapScreenState extends State<MapScreen> {
       hitModeEnabled: _hitModeEnabled,
       districtNames: _districtModeEnabled && _selectedCity == 'Warszawa' ? _dzielniceBoundaryLayer.districtNames : const [],
       selectedDistrict: _selectedDistrict,
+      guessTimerScope: _guessTimerScope,
+      timeLimitSeconds: _timeLimitSeconds,
       onToggleCategory: _toggleCategory,
       onToggleDistricts: _toggleDistricts,
       onTogglePoints: _togglePoints,
       onToggleDistrictMode: _toggleDistrictMode,
       onToggleHitMode: _toggleHitMode,
       onSelectDistrict: _selectDistrict,
+      onGuessTimerScopeChanged: (scope) => setState(() => _guessTimerScope = scope),
+      onTimeLimitChanged: (seconds) => setState(() => _timeLimitSeconds = seconds),
       onPrepareNewRound: _prepareNewRound,
       onSelectTarget: _selectTarget,
       onSelectCity: _selectCity,

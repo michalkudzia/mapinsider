@@ -33,12 +33,16 @@ class MapInsiderUi extends StatefulWidget {
     required this.hitModeEnabled,
     required this.districtNames,
     required this.selectedDistrict,
+    required this.guessTimerScope,
+    required this.timeLimitSeconds,
     required this.onToggleCategory,
     required this.onToggleDistricts,
     required this.onTogglePoints,
     required this.onToggleDistrictMode,
     required this.onToggleHitMode,
     required this.onSelectDistrict,
+    required this.onGuessTimerScopeChanged,
+    required this.onTimeLimitChanged,
     required this.onPrepareNewRound,
     required this.onSelectTarget,
     required this.onSelectCity,
@@ -68,12 +72,16 @@ class MapInsiderUi extends StatefulWidget {
   final bool hitModeEnabled;
   final List<String> districtNames;
   final String? selectedDistrict;
+  final GuessTimerScope guessTimerScope;
+  final int timeLimitSeconds;
   final Future<void> Function(String category, bool selected) onToggleCategory;
   final Future<void> Function(bool showDistricts) onToggleDistricts;
   final Future<void> Function(bool showPoints) onTogglePoints;
   final Future<void> Function(bool enabled) onToggleDistrictMode;
   final Future<void> Function(bool enabled) onToggleHitMode;
   final void Function(String? district) onSelectDistrict;
+  final ValueChanged<GuessTimerScope> onGuessTimerScopeChanged;
+  final ValueChanged<int> onTimeLimitChanged;
   final Future<void> Function({int? targetCount}) onPrepareNewRound;
   final Future<void> Function(MapPlace place) onSelectTarget;
   final Future<void> Function(String city) onSelectCity;
@@ -102,6 +110,7 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
   bool _showLoginFields = false;
   bool _showRegistration = false;
   bool _showSettings = false;
+  bool _showGameSettings = false;
 
   @override
   void dispose() {
@@ -135,7 +144,7 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
         title: const Text('MapInsider'),
         actions: [
           IconButton(
-            tooltip: _showSettings ? 'Close settings' : 'Settings',
+            tooltip: _showSettings ? 'Zamknij ustawienia' : 'Ustawienia',
             onPressed: () => setState(() => _showSettings = !_showSettings),
             icon: Icon(_showSettings ? Icons.close : Icons.settings_outlined),
           ),
@@ -293,7 +302,110 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                             ),
                           ],
                           const SizedBox(height: 16),
-                          Text('Place to guess', style: Theme.of(context).textTheme.titleMedium),
+                          ExpansionTile(
+                            initiallyExpanded: _showGameSettings,
+                            onExpansionChanged: (expanded) => _showGameSettings = expanded,
+                            title: const Text('Ustawienia gry'),
+                            tilePadding: EdgeInsets.zero,
+                            childrenPadding: EdgeInsets.zero,
+                            children: [
+                              CheckboxListTile(
+                                title: const Text('Pokaż punkty'),
+                                value: widget.showPoints,
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                onChanged: widget.isSubmittingGuess
+                                    ? null
+                                    : (selected) async {
+                                        if (selected != null) {
+                                          await widget.onTogglePoints(selected);
+                                        }
+                                      },
+                              ),
+                              CheckboxListTile(
+                                title: const Text('Pokaż dzielnice'),
+                                value: widget.showDistricts,
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                onChanged: widget.isSubmittingGuess
+                                    ? null
+                                    : (selected) async {
+                                        if (selected != null) {
+                                          await widget.onToggleDistricts(selected);
+                                        }
+                                      },
+                              ),
+                              Text('Tryby gry', style: Theme.of(context).textTheme.titleMedium),
+                              CheckboxListTile(
+                                title: const Text('Dzielnica'),
+                                value: widget.districtModeEnabled,
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                onChanged: widget.isSubmittingGuess
+                                    ? null
+                                    : (enabled) async {
+                                        if (enabled != null) {
+                                          await widget.onToggleDistrictMode(enabled);
+                                        }
+                                      },
+                              ),
+                              CheckboxListTile(
+                                title: const Text('Trafienie'),
+                                value: widget.hitModeEnabled,
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                onChanged: widget.isSubmittingGuess
+                                    ? null
+                                    : (enabled) async {
+                                        if (enabled != null) {
+                                          await widget.onToggleHitMode(enabled);
+                                        }
+                                      },
+                              ),
+                              Text('Kategorie', style: Theme.of(context).textTheme.titleMedium),
+                              for (final category in widget.categoryKeys)
+                                CheckboxListTile(
+                                  title: Text(category),
+                                  value: widget.selectedCategories.contains(category),
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                  onChanged: widget.isSubmittingGuess
+                                      ? null
+                                      : (selected) async {
+                                          if (selected != null) {
+                                            await widget.onToggleCategory(category, selected);
+                                          }
+                                        },
+                                ),
+                              const SizedBox(height: 8),
+                              Text('Liczba miejsc', style: Theme.of(context).textTheme.titleMedium),
+                              DropdownButton<int>(
+                                value: widget.availablePlaceCount == 0 ? null : widget.targetCount,
+                                isExpanded: true,
+                                items: List.generate(
+                                  widget.availablePlaceCount,
+                                  (index) => DropdownMenuItem(
+                                    value: index + 1,
+                                    child: Text('${index + 1}'),
+                                  ),
+                                ),
+                                onChanged: widget.availablePlaceCount == 0 || widget.isSubmittingGuess
+                                    ? null
+                                    : (count) async {
+                                        if (count != null) {
+                                          await widget.onPrepareNewRound(targetCount: count);
+                                        }
+                                      },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text('Miejsca do zgadywania', style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 8),
                           RadioGroup<MapPlace>(
                             groupValue: widget.selectedTarget,
@@ -414,12 +526,12 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Settings',
+                                        'Ustawienia',
                                         style: Theme.of(context).textTheme.titleLarge,
                                       ),
                                     ),
                                     IconButton(
-                                      tooltip: 'Close settings',
+                                      tooltip: 'Zamknij ustawienia',
                                       onPressed: () => setState(() => _showSettings = false),
                                       icon: const Icon(Icons.close),
                                     ),
@@ -431,100 +543,47 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                 child: ListView(
                                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                                   children: [
-                                    CheckboxListTile(
-                                      title: const Text('Pokaż punkty'),
-                                      value: widget.showPoints,
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      controlAffinity: ListTileControlAffinity.leading,
-                                      onChanged: widget.isSubmittingGuess
-                                          ? null
-                                          : (selected) async {
-                                              if (selected != null) {
-                                                await widget.onTogglePoints(selected);
-                                              }
-                                            },
-                                    ),
-                                    CheckboxListTile(
-                                      title: const Text('Pokaż dzielnice'),
-                                      value: widget.showDistricts,
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      controlAffinity: ListTileControlAffinity.leading,
-                                      onChanged: widget.isSubmittingGuess
-                                          ? null
-                                          : (selected) async {
-                                              if (selected != null) {
-                                                await widget.onToggleDistricts(selected);
-                                              }
-                                            },
-                                    ),
-                                    const Divider(height: 24),
-                                    Text('Tryby gry', style: Theme.of(context).textTheme.titleMedium),
-                                    CheckboxListTile(
-                                      title: const Text('Dzielnica'),
-                                      value: widget.districtModeEnabled,
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      controlAffinity: ListTileControlAffinity.leading,
-                                      onChanged: widget.isSubmittingGuess
-                                          ? null
-                                          : (enabled) async {
-                                              if (enabled != null) {
-                                                await widget.onToggleDistrictMode(enabled);
-                                              }
-                                            },
-                                    ),
-                                    CheckboxListTile(
-                                      title: const Text('Trafienie'),
-                                      value: widget.hitModeEnabled,
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      controlAffinity: ListTileControlAffinity.leading,
-                                      onChanged: widget.isSubmittingGuess
-                                          ? null
-                                          : (enabled) async {
-                                              if (enabled != null) {
-                                                await widget.onToggleHitMode(enabled);
-                                              }
-                                            },
-                                    ),
-                                    const Divider(height: 24),
-                                    Text('Category', style: Theme.of(context).textTheme.titleMedium),
-                                    for (final category in widget.categoryKeys)
-                                      CheckboxListTile(
-                                        title: Text(category),
-                                        value: widget.selectedCategories.contains(category),
-                                        dense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                        controlAffinity: ListTileControlAffinity.leading,
-                                        onChanged: widget.isSubmittingGuess
-                                            ? null
-                                            : (selected) async {
-                                                if (selected != null) {
-                                                  await widget.onToggleCategory(category, selected);
-                                                }
-                                              },
+                                    Text('Zakres czasu', style: Theme.of(context).textTheme.titleMedium),
+                                    RadioGroup<GuessTimerScope>(
+                                      groupValue: widget.guessTimerScope,
+                                      onChanged: (scope) {
+                                        if (scope != null) widget.onGuessTimerScopeChanged(scope);
+                                      },
+                                      child: Column(
+                                        children: [
+                                          RadioListTile<GuessTimerScope>(
+                                            title: const Text('Runda'),
+                                            value: GuessTimerScope.round,
+                                            dense: true,
+                                            contentPadding: EdgeInsets.zero,
+                                          ),
+                                          RadioListTile<GuessTimerScope>(
+                                            title: const Text('Miejsce'),
+                                            value: GuessTimerScope.place,
+                                            dense: true,
+                                            contentPadding: EdgeInsets.zero,
+                                          ),
+                                        ],
                                       ),
-                                    const SizedBox(height: 16),
-                                    Text('Number of places', style: Theme.of(context).textTheme.titleMedium),
-                                    const SizedBox(height: 8),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text('Czas', style: Theme.of(context).textTheme.titleMedium),
                                     DropdownButton<int>(
-                                      value: widget.availablePlaceCount == 0 ? null : widget.targetCount,
+                                      key: const ValueKey('round-time-limit'),
+                                      value: widget.timeLimitSeconds,
                                       isExpanded: true,
-                                      items: List.generate(
-                                        widget.availablePlaceCount,
-                                        (index) => DropdownMenuItem(
-                                          value: index + 1,
-                                          child: Text('${index + 1}'),
-                                        ),
-                                      ),
-                                      onChanged: widget.availablePlaceCount == 0 || widget.isSubmittingGuess
+                                      items: const [15, 30, 45, 60, 90, 120]
+                                          .map(
+                                            (seconds) => DropdownMenuItem(
+                                              value: seconds,
+                                              child: Text('$seconds s'),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: widget.isSubmittingGuess
                                           ? null
-                                          : (count) async {
-                                              if (count != null) {
-                                                await widget.onPrepareNewRound(targetCount: count);
-                                              }
+                                          : (seconds) {
+                                              if (seconds != null) widget.onTimeLimitChanged(seconds);
                                             },
                                     ),
                                   ],
