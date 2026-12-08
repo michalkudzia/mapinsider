@@ -35,6 +35,11 @@ class MapInsiderUi extends StatefulWidget {
     required this.selectedDistrict,
     required this.guessTimerScope,
     required this.timeLimitSeconds,
+    this.groupPlayers = const [],
+    this.groupCurrentPlayerIndex = 0,
+    this.groupScores = const {},
+    this.completedGroupPlayerScore,
+    this.showGroupSummary = false,
     required this.onToggleCategory,
     required this.onToggleDistricts,
     required this.onTogglePoints,
@@ -43,6 +48,10 @@ class MapInsiderUi extends StatefulWidget {
     required this.onSelectDistrict,
     required this.onGuessTimerScopeChanged,
     required this.onTimeLimitChanged,
+    this.onStartGroup,
+    this.onNextGroupPlayer,
+    this.onShowGroupSummary,
+    this.onFinishGroup,
     required this.onPrepareNewRound,
     required this.onSelectTarget,
     required this.onSelectCity,
@@ -74,6 +83,11 @@ class MapInsiderUi extends StatefulWidget {
   final String? selectedDistrict;
   final GuessTimerScope guessTimerScope;
   final int timeLimitSeconds;
+  final List<String> groupPlayers;
+  final int groupCurrentPlayerIndex;
+  final Map<String, int> groupScores;
+  final int? completedGroupPlayerScore;
+  final bool showGroupSummary;
   final Future<void> Function(String category, bool selected) onToggleCategory;
   final Future<void> Function(bool showDistricts) onToggleDistricts;
   final Future<void> Function(bool showPoints) onTogglePoints;
@@ -82,6 +96,10 @@ class MapInsiderUi extends StatefulWidget {
   final void Function(String? district) onSelectDistrict;
   final ValueChanged<GuessTimerScope> onGuessTimerScopeChanged;
   final ValueChanged<int> onTimeLimitChanged;
+  final Future<void> Function(List<String> playerNames)? onStartGroup;
+  final Future<void> Function()? onNextGroupPlayer;
+  final VoidCallback? onShowGroupSummary;
+  final Future<void> Function()? onFinishGroup;
   final Future<void> Function({int? targetCount}) onPrepareNewRound;
   final Future<void> Function(MapPlace place) onSelectTarget;
   final Future<void> Function(String city) onSelectCity;
@@ -111,6 +129,23 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
   bool _showRegistration = false;
   bool _showSettings = false;
   bool _showGameSettings = false;
+  bool _isShowingGroupDialog = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleGroupDialog();
+  }
+
+  @override
+  void didUpdateWidget(covariant MapInsiderUi oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.completedGroupPlayerScore != widget.completedGroupPlayerScore ||
+        oldWidget.showGroupSummary != widget.showGroupSummary ||
+        oldWidget.groupCurrentPlayerIndex != widget.groupCurrentPlayerIndex) {
+      _scheduleGroupDialog();
+    }
+  }
 
   @override
   void dispose() {
@@ -134,6 +169,131 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
       email: _loginController.text.trim(),
       password: _passwordController.text,
       nickname: _nicknameController.text.trim(),
+    );
+  }
+
+  Future<void> _openGroupSetup() async {
+    final playerNames = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => const _GroupSetupDialog(),
+    );
+    if (playerNames != null && mounted) {
+      await widget.onStartGroup?.call(playerNames);
+    }
+  }
+
+  void _scheduleGroupDialog() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isShowingGroupDialog) return;
+      if (widget.showGroupSummary) {
+        unawaited(_showGroupSummaryDialog());
+      } else if (widget.completedGroupPlayerScore != null && widget.groupPlayers.isNotEmpty) {
+        unawaited(_showGroupPlayerResultDialog());
+      }
+    });
+  }
+
+  Future<void> _showGroupPlayerResultDialog() async {
+    _isShowingGroupDialog = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: _buildGroupPlayerResult,
+      );
+    } finally {
+      _isShowingGroupDialog = false;
+      if (mounted && (widget.showGroupSummary || widget.completedGroupPlayerScore != null)) {
+        _scheduleGroupDialog();
+      }
+    }
+  }
+
+  Future<void> _showGroupSummaryDialog() async {
+    _isShowingGroupDialog = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: _buildGroupSummary,
+      );
+    } finally {
+      _isShowingGroupDialog = false;
+      if (mounted && (widget.showGroupSummary || widget.completedGroupPlayerScore != null)) {
+        _scheduleGroupDialog();
+      }
+    }
+  }
+
+  Widget _buildGroupPlayerResult(BuildContext dialogContext) {
+    final isLastPlayer = widget.groupCurrentPlayerIndex == widget.groupPlayers.length - 1;
+    return AlertDialog(
+      key: const ValueKey('group-player-result'),
+      title: Text('Wynik: ${widget.groupPlayers[widget.groupCurrentPlayerIndex]}'),
+      content: Text('Zdobyte punkty: ${widget.completedGroupPlayerScore} pkt.'),
+      actions: [
+        FilledButton(
+          key: const ValueKey('group-player-continue'),
+          onPressed: isLastPlayer
+              ? widget.onShowGroupSummary == null
+                  ? null
+                  : () {
+                      Navigator.of(dialogContext).pop();
+                      widget.onShowGroupSummary!();
+                    }
+              : widget.onNextGroupPlayer == null
+              ? null
+              : () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(widget.onNextGroupPlayer!());
+                },
+          child: Text(isLastPlayer ? 'Podsumowanie' : 'Dalej'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGroupSummary(BuildContext dialogContext) {
+    final rankedPlayers = List<String>.of(widget.groupPlayers)
+      ..sort((first, second) {
+        final scoreComparison = (widget.groupScores[second] ?? 0).compareTo(widget.groupScores[first] ?? 0);
+        return scoreComparison != 0
+            ? scoreComparison
+            : widget.groupPlayers.indexOf(first).compareTo(widget.groupPlayers.indexOf(second));
+      });
+
+    return AlertDialog(
+      key: const ValueKey('group-summary'),
+      title: const Text('Podsumowanie grupy'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < rankedPlayers.length; index++)
+                ListTile(
+                  key: ValueKey('group-score-${rankedPlayers[index]}'),
+                  dense: true,
+                  leading: Text('${index + 1}.'),
+                  title: Text(rankedPlayers[index]),
+                  trailing: Text('${widget.groupScores[rankedPlayers[index]] ?? 0} pkt'),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: widget.onFinishGroup == null
+              ? null
+              : () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(widget.onFinishGroup!());
+                },
+          child: const Text('Zakończ'),
+        ),
+      ],
     );
   }
 
@@ -169,18 +329,33 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                         children: [
                           if (widget.session == null) ...[
                             if (!_showLoginFields)
-                              FilledButton.icon(
-                                onPressed: widget.isAuthenticating || widget.onLogin == null
-                                    ? null
-                                    : () => setState(() => _showLoginFields = true),
-                                icon: widget.isAuthenticating
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.login),
-                                label: const Text('Zaloguj'),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: widget.isAuthenticating || widget.onLogin == null
+                                        ? null
+                                        : () => setState(() => _showLoginFields = true),
+                                    icon: widget.isAuthenticating
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          )
+                                        : const Icon(Icons.login),
+                                    label: const Text('Zaloguj'),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed:
+                                        widget.isSubmittingGuess ||
+                                            widget.groupPlayers.isNotEmpty ||
+                                            widget.onStartGroup == null
+                                        ? null
+                                        : _openGroupSetup,
+                                    child: const Text('Grupa'),
+                                  ),
+                                ],
                               )
                             else ...[
                               Form(
@@ -293,12 +468,30 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                   : const Icon(Icons.logout),
                               label: const Text('Wyloguj'),
                             ),
+                            OutlinedButton.icon(
+                              onPressed:
+                                  widget.isSubmittingGuess || widget.groupPlayers.isNotEmpty || widget.onStartGroup == null
+                                  ? null
+                                  : _openGroupSetup,
+                              icon: const Icon(Icons.groups_outlined),
+                              label: const Text('Grupa'),
+                            ),
                           ],
                           if (widget.authError != null) ...[
                             const SizedBox(height: 8),
                             Text(
                               widget.authError!,
                               style: TextStyle(color: Theme.of(context).colorScheme.error),
+                            ),
+                          ],
+                          if (widget.groupPlayers.isNotEmpty &&
+                              widget.completedGroupPlayerScore == null &&
+                              !widget.showGroupSummary) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Teraz gra: ${widget.groupPlayers[widget.groupCurrentPlayerIndex]} '
+                              '(${widget.groupCurrentPlayerIndex + 1}/${widget.groupPlayers.length})',
+                              style: Theme.of(context).textTheme.titleSmall,
                             ),
                           ],
                           const SizedBox(height: 16),
@@ -601,6 +794,115 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
           );
         },
       ),
+    );
+  }
+}
+
+class _GroupSetupDialog extends StatefulWidget {
+  const _GroupSetupDialog();
+
+  @override
+  State<_GroupSetupDialog> createState() => _GroupSetupDialogState();
+}
+
+class _GroupSetupDialogState extends State<_GroupSetupDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _playerControllers = [TextEditingController(), TextEditingController()];
+
+  @override
+  void dispose() {
+    for (final controller in _playerControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _validatePlayerName(int playerIndex, String? value) {
+    final playerName = value?.trim() ?? '';
+    if (playerName.isEmpty) return 'Podaj pseudonim.';
+
+    final isDuplicate = _playerControllers.asMap().entries.any(
+      (entry) => entry.key != playerIndex && entry.value.text.trim().toLowerCase() == playerName.toLowerCase(),
+    );
+    if (isDuplicate) return 'Pseudonimy muszą być unikatowe.';
+    return null;
+  }
+
+  void _submit() {
+    if (_formKey.currentState?.validate() != true) return;
+    Navigator.of(context).pop(_playerControllers.map((controller) => controller.text.trim()).toList());
+  }
+
+  void _removePlayer(int index) {
+    final controller = _playerControllers.removeAt(index);
+    setState(() {});
+    controller.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tryb Grupa'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Dodaj pseudonimy co najmniej dwóch graczy.'),
+                const SizedBox(height: 16),
+                for (var index = 0; index < _playerControllers.length; index++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            key: ValueKey('group-player-$index'),
+                            controller: _playerControllers[index],
+                            autofocus: index == 0,
+                            textInputAction: index == _playerControllers.length - 1 ? TextInputAction.done : TextInputAction.next,
+                            decoration: InputDecoration(labelText: 'Gracz ${index + 1}'),
+                            validator: (value) => _validatePlayerName(index, value),
+                            onFieldSubmitted: (_) {
+                              if (index == _playerControllers.length - 1) _submit();
+                            },
+                          ),
+                        ),
+                        if (_playerControllers.length > 2)
+                          IconButton(
+                            tooltip: 'Usuń gracza ${index + 1}',
+                            onPressed: () => _removePlayer(index),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                      ],
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _playerControllers.add(TextEditingController())),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Dodaj gracza'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Rozpocznij'),
+        ),
+      ],
     );
   }
 }

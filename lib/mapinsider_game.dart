@@ -18,6 +18,55 @@ final class PlaceGuessResult {
   final int totalScore;
 }
 
+final class GroupGameSession {
+  GroupGameSession(Iterable<String> playerNames) : players = _validatePlayerNames(playerNames);
+
+  final List<String> players;
+  final Map<String, int> _scores = {};
+  int _currentPlayerIndex = 0;
+
+  int get currentPlayerIndex => _currentPlayerIndex;
+  String get currentPlayer => players[_currentPlayerIndex];
+  bool get isLastPlayer => _currentPlayerIndex == players.length - 1;
+  bool get hasCompletedCurrentPlayer => _scores.containsKey(currentPlayer);
+  Map<String, int> get scores => Map.unmodifiable(_scores);
+
+  void recordCurrentPlayerScore(int score) {
+    if (hasCompletedCurrentPlayer) {
+      throw StateError('The current group player already has a score.');
+    }
+    _scores[currentPlayer] = score;
+  }
+
+  void advanceToNextPlayer() {
+    if (!hasCompletedCurrentPlayer) {
+      throw StateError('The current group player has not completed their game.');
+    }
+    if (isLastPlayer) {
+      throw StateError('There is no next group player.');
+    }
+    _currentPlayerIndex++;
+  }
+
+  static List<String> _validatePlayerNames(Iterable<String> playerNames) {
+    final players = playerNames.map((name) => name.trim()).toList();
+    if (players.length < 2) {
+      throw ArgumentError.value(players, 'playerNames', 'At least two players are required.');
+    }
+    if (players.any((name) => name.isEmpty)) {
+      throw ArgumentError.value(players, 'playerNames', 'Player names cannot be empty.');
+    }
+
+    final normalizedNames = <String>{};
+    for (final player in players) {
+      if (!normalizedNames.add(player.toLowerCase())) {
+        throw ArgumentError.value(players, 'playerNames', 'Player names must be unique.');
+      }
+    }
+    return List.unmodifiable(players);
+  }
+}
+
 class TopoGuessGame {
   final double targetLat;
   final double targetLon;
