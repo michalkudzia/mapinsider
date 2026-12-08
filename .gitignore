@@ -119,3 +119,6 @@ app.*.symbols
 !/dev/ci/**/Gemfile.lock
 # Widget Preview related
 .widget_preview/
+
+# Copilot worktrees are local checkouts, not repository content.
+/copilot-worktrees/
