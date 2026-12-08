@@ -12,6 +12,7 @@ import 'mapbox_map_view.dart';
 import 'mapinsider_ui.dart';
 import 'auth_gate.dart';
 import 'auth_session.dart';
+import 'dzielnice_boundary_layer.dart';
 
 class _LoadedMapConfig {
   const _LoadedMapConfig({required this.token, required this.cityViewports});
@@ -59,8 +60,8 @@ Map<String, CameraViewportState> _decodeCityViewports(String json) {
     );
   }
 
-  if (!viewports.containsKey('Londyn')) {
-    throw const FormatException('Plik cityviewports.json musi zawierać konfigurację miasta Londyn.');
+  if (!viewports.containsKey('Warszawa')) {
+    throw const FormatException('Plik cityviewports.json musi zawierać konfigurację miasta Warszawa.');
   }
 
   return viewports;
@@ -186,13 +187,13 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   static const _cityDataFiles = {
-    'Warszawa': 'warszawa.json',
-    'Paryż': 'paris.json',
-    'Londyn': 'london.json',
-    'Chicago': 'chicago.json',
-    'Bombaj': 'mumbai.json',
-    'Tokio': 'tokio.json',
-    'Meksyk': 'mexico.json',
+    'Warszawa': 'Warszawa/warszawa.json',
+    'Paryż': 'Paryż/paris.json',
+    'Londyn': 'Londyn/london.json',
+    'Chicago': 'Chicago/chicago.json',
+    'Bombaj': 'Bombaj/mumbai.json',
+    'Tokio': 'Tokio/tokio.json',
+    'Meksyk': 'Meksyk/mexico.json',
   };
   static const _categoryDataKeys = {
     'beginner': 'poczatkujacy',
@@ -204,18 +205,33 @@ class _MapScreenState extends State<MapScreen> {
   final _game = TopoGuessGame();
   final _mapMarkers = MapMarkers();
   final _guessLineLayer = GuessLineLayer();
+  final _dzielniceBoundaryLayer = DzielniceBoundaryLayer();
+  bool _showDistricts = false;
+  bool _showPoints = false;
+  bool _districtModeEnabled = true;
+  bool _hitModeEnabled = true;
   Map<String, List<MapPlace>>? _placesByCategory;
   bool _isStyleLoaded = false;
-  String _selectedCity = 'Londyn';
+  String _selectedCity = 'Warszawa';
   Set<String> _selectedCategories = {'beginner'};
   List<MapPlace> _remainingTargets = [];
   MapPlace? _selectedTarget;
+  String _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
   int _targetCount = TopoGuessGame.initialTargetCount;
   final _guessTimer = Stopwatch();
   bool _isSubmittingGuess = false;
   int _citySelectionVersion = 0;
+  String? _guessSummary;
+  int _totalHitPoints = 0;
+  int _totalDistrictPoints = 0;
+
+  void _clearGuessSummary() {
+    if (_guessSummary == null) return;
+    setState(() => _guessSummary = null);
+  }
 
   Future<void> _selectCity(String city) async {
+    _clearGuessSummary();
     final viewport = widget.cityViewports[city];
     if (viewport == null) {
       throw StateError('Brak konfiguracji viewportu dla miasta "$city".');
@@ -258,7 +274,7 @@ class _MapScreenState extends State<MapScreen> {
       }),
     );
 
-    if (_selectedCity != 'Londyn') {
+    if (_selectedCity != 'Warszawa') {
       await _selectCity(_selectedCity);
     }
   }
@@ -270,6 +286,8 @@ class _MapScreenState extends State<MapScreen> {
 
     await _mapMarkers.onStyleLoaded(mapboxMap);
     await _guessLineLayer.onStyleLoaded(mapboxMap);
+    await _dzielniceBoundaryLayer.onStyleLoaded(mapboxMap);
+    await _dzielniceBoundaryLayer.setVisible(mapboxMap, _showDistricts);
 
     _isStyleLoaded = true;
     final requestVersion = ++_citySelectionVersion;
@@ -282,6 +300,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _toggleCategory(String category, bool selected) async {
+    _clearGuessSummary();
     if (!_categoryDataKeys.containsKey(category)) {
       throw StateError('Nieznana kategoria miejsc "$category".');
     }
@@ -295,6 +314,42 @@ class _MapScreenState extends State<MapScreen> {
     setState(() => _selectedCategories = categories);
     await _prepareNewRound();
     await _renderSelectedPlaces();
+  }
+
+  Future<void> _toggleDistricts(bool showDistricts) async {
+    _clearGuessSummary();
+    setState(() => _showDistricts = showDistricts);
+
+    final mapboxMap = _mapboxMap;
+    if (mapboxMap == null || !_isStyleLoaded) return;
+    await _dzielniceBoundaryLayer.setVisible(mapboxMap, showDistricts);
+  }
+
+  Future<void> _togglePoints(bool showPoints) async {
+    _clearGuessSummary();
+    setState(() => _showPoints = showPoints);
+
+    final mapboxMap = _mapboxMap;
+    if (mapboxMap == null || !_isStyleLoaded) return;
+    await _mapMarkers.setPlacesVisible(mapboxMap, showPoints);
+  }
+
+  Future<void> _toggleDistrictMode(bool enabled) async {
+    _clearGuessSummary();
+    setState(() {
+      _districtModeEnabled = enabled;
+      _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+    });
+  }
+
+  Future<void> _toggleHitMode(bool enabled) async {
+    _clearGuessSummary();
+    setState(() => _hitModeEnabled = enabled);
+  }
+
+  void _selectDistrict(String? district) {
+    _clearGuessSummary();
+    setState(() => _selectedDistrict = district ?? DzielniceBoundaryLayer.unknownAnswer);
   }
 
   List<MapPlace> _placesForSelectedCategories(
@@ -336,12 +391,20 @@ class _MapScreenState extends State<MapScreen> {
       _targetCount = targets.isEmpty ? 1 : targets.length;
       _remainingTargets = targets;
       _selectedTarget = targets.isEmpty ? null : targets.first;
+      _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+      _guessSummary = null;
+      _totalHitPoints = 0;
+      _totalDistrictPoints = 0;
     });
     await _guessLineLayer.clear(_mapboxMap);
   }
 
   Future<void> _selectTarget(MapPlace target) async {
-    setState(() => _selectedTarget = target);
+    _clearGuessSummary();
+    setState(() {
+      _selectedTarget = target;
+      _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+    });
     _guessTimer
       ..stop()
       ..reset()
@@ -350,8 +413,19 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _handleMapTap(MapboxMap mapboxMap, Point clickedPoint) async {
+    if (_isSubmittingGuess) return;
+    if (_selectedCategories.isEmpty) {
+      final district = _dzielniceBoundaryLayer.districtAt(clickedPoint);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(district ?? 'Nie znaleziono dzielnicy.')),
+        );
+      return;
+    }
+
     final target = _selectedTarget;
-    if (target == null || _isSubmittingGuess) return;
+    if (target == null) return;
 
     setState(() => _isSubmittingGuess = true);
     try {
@@ -361,6 +435,16 @@ class _MapScreenState extends State<MapScreen> {
       await _guessLineLayer.update(mapboxMap, targetPoint: target.point);
 
       final isFinalGuess = _remainingTargets.length == 1;
+      final targetDistrict = _districtModeEnabled && _selectedCity == 'Warszawa'
+          ? _dzielniceBoundaryLayer.districtAt(target.point)
+          : null;
+      final selectedDistrict = _selectedDistrict;
+      final districtPoints = _districtModeEnabled
+          ? TopoGuessGame.districtGuessPoints(
+              selectedDistrict: selectedDistrict,
+              targetDistrict: targetDistrict,
+            )
+          : 0;
       final result = _game.submitPlaceGuess(
         targetLat: target.point.coordinates.lat.toDouble(),
         targetLon: target.point.coordinates.lng.toDouble(),
@@ -368,6 +452,8 @@ class _MapScreenState extends State<MapScreen> {
         userLon: clickedPoint.coordinates.lng.toDouble(),
         elapsed: elapsed,
         isFinalGuess: isFinalGuess,
+        hitModeEnabled: _hitModeEnabled,
+        districtPoints: districtPoints,
       );
       final distanceKm = result.distanceMeters / 1000;
       final remainingTargets = _remainingTargets.where((place) => place != target).toList();
@@ -376,15 +462,36 @@ class _MapScreenState extends State<MapScreen> {
       setState(() {
         _remainingTargets = remainingTargets;
         _selectedTarget = remainingTargets.isEmpty ? null : remainingTargets.first;
+        _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+        _totalHitPoints += result.hitPoints;
+        _totalDistrictPoints += result.districtPoints;
+        _guessSummary =
+            'Podsumowanie: trafienie $_totalHitPoints pkt • dzielnica $_totalDistrictPoints pkt • łącznie ${result.totalScore} pkt.';
       });
       _guessTimer
         ..stop()
         ..reset();
       if (remainingTargets.isNotEmpty) _guessTimer.start();
 
+      final districtResult = !_districtModeEnabled
+          ? ''
+          : targetDistrict == null
+          ? ' • Nie znaleziono dzielnicy celu.'
+          : selectedDistrict == DzielniceBoundaryLayer.unknownAnswer
+          ? ' • Nie wiem (cel: $targetDistrict).'
+          : districtPoints > 0
+          ? ' • Dzielnica poprawna.'
+          : ' • Błędna dzielnica (cel: $targetDistrict).';
+      final scoreSummary = _districtModeEnabled && _hitModeEnabled
+          ? 'Trafienie: ${result.hitPoints} pkt • Dzielnica: ${result.districtPoints} pkt • Suma: ${result.points} pkt.'
+          : _hitModeEnabled
+          ? 'Trafienie: ${result.hitPoints} pkt.'
+          : _districtModeEnabled
+          ? 'Dzielnica: ${result.districtPoints} pkt.'
+          : 'Punktacja wyłączona: 0 pkt.';
       final message = remainingTargets.isEmpty
-          ? 'Odległość: ${distanceKm.toStringAsFixed(2)} km • ${result.points} pkt. Wynik końcowy: ${result.totalScore} pkt.'
-          : 'Odległość: ${distanceKm.toStringAsFixed(2)} km • Zdobyto: ${result.points} pkt.';
+          ? 'Odległość: ${distanceKm.toStringAsFixed(2)} km • $scoreSummary$districtResult Wynik końcowy: ${result.totalScore} pkt.'
+          : 'Odległość: ${distanceKm.toStringAsFixed(2)} km • $scoreSummary$districtResult';
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -405,6 +512,7 @@ class _MapScreenState extends State<MapScreen> {
     await _mapMarkers.renderPlaces(
       mapboxMap,
       places.map((place) => place.point).toList(),
+      showPlaces: _showPoints,
     );
   }
 
@@ -474,7 +582,19 @@ class _MapScreenState extends State<MapScreen> {
       selectedTarget: _selectedTarget,
       isSubmittingGuess: _isSubmittingGuess,
       selectedCity: _selectedCity,
+      showDistricts: _showDistricts,
+      showPoints: _showPoints,
+      districtModeEnabled: _districtModeEnabled,
+      hitModeEnabled: _hitModeEnabled,
+      guessSummary: _guessSummary,
+      districtNames: _districtModeEnabled && _selectedCity == 'Warszawa' ? _dzielniceBoundaryLayer.districtNames : const [],
+      selectedDistrict: _selectedDistrict,
       onToggleCategory: _toggleCategory,
+      onToggleDistricts: _toggleDistricts,
+      onTogglePoints: _togglePoints,
+      onToggleDistrictMode: _toggleDistrictMode,
+      onToggleHitMode: _toggleHitMode,
+      onSelectDistrict: _selectDistrict,
       onPrepareNewRound: _prepareNewRound,
       onSelectTarget: _selectTarget,
       onSelectCity: _selectCity,

@@ -1,8 +1,12 @@
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import 'auth_session.dart';
 import 'mapbox_map_view.dart';
+import 'district_lookup.dart';
+import 'mapinsider_game.dart';
 
 class MapPlace {
   const MapPlace({required this.name, required this.point});
@@ -23,7 +27,19 @@ class MapInsiderUi extends StatefulWidget {
     required this.selectedTarget,
     required this.isSubmittingGuess,
     required this.selectedCity,
+    required this.showDistricts,
+    required this.showPoints,
+    required this.districtModeEnabled,
+    required this.hitModeEnabled,
+    this.guessSummary,
+    required this.districtNames,
+    required this.selectedDistrict,
     required this.onToggleCategory,
+    required this.onToggleDistricts,
+    required this.onTogglePoints,
+    required this.onToggleDistrictMode,
+    required this.onToggleHitMode,
+    required this.onSelectDistrict,
     required this.onPrepareNewRound,
     required this.onSelectTarget,
     required this.onSelectCity,
@@ -47,7 +63,19 @@ class MapInsiderUi extends StatefulWidget {
   final MapPlace? selectedTarget;
   final bool isSubmittingGuess;
   final String selectedCity;
+  final bool showDistricts;
+  final bool showPoints;
+  final bool districtModeEnabled;
+  final bool hitModeEnabled;
+  final String? guessSummary;
+  final List<String> districtNames;
+  final String? selectedDistrict;
   final Future<void> Function(String category, bool selected) onToggleCategory;
+  final Future<void> Function(bool showDistricts) onToggleDistricts;
+  final Future<void> Function(bool showPoints) onTogglePoints;
+  final Future<void> Function(bool enabled) onToggleDistrictMode;
+  final Future<void> Function(bool enabled) onToggleHitMode;
+  final void Function(String? district) onSelectDistrict;
   final Future<void> Function({int? targetCount}) onPrepareNewRound;
   final Future<void> Function(MapPlace place) onSelectTarget;
   final Future<void> Function(String city) onSelectCity;
@@ -118,149 +146,160 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                   color: Theme.of(context).colorScheme.surface,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (widget.session == null) ...[
-                          if (!_showLoginFields)
-                            FilledButton.icon(
-                              onPressed: widget.isAuthenticating || widget.onLogin == null
-                                  ? null
-                                  : () => setState(() => _showLoginFields = true),
-                              icon: widget.isAuthenticating
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.login),
-                              label: const Text('Zaloguj'),
-                            )
-                          else ...[
-                            Form(
-                              key: _loginFormKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  TextFormField(
-                                    controller: _loginController,
-                                    textInputAction: TextInputAction.next,
-                                    autofillHints: const [
-                                      AutofillHints.username,
-                                      AutofillHints.email,
-                                    ],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Użytkownik/Email',
-                                    ),
-                                    validator: (value) {
-                                      if (value?.trim().isEmpty != false) {
-                                        return 'Podaj użytkownika lub email';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextFormField(
-                                    controller: _passwordController,
-                                    obscureText: true,
-                                    textInputAction: _showRegistration ? TextInputAction.next : TextInputAction.done,
-                                    autofillHints: const [AutofillHints.password],
-                                    decoration: const InputDecoration(labelText: 'Hasło'),
-                                    validator: (value) {
-                                      if (value?.isEmpty != false) return 'Podaj hasło';
-                                      return null;
-                                    },
-                                    onFieldSubmitted: (_) {
-                                      if (!_showRegistration) _submitLogin();
-                                    },
-                                  ),
-                                  if (_showRegistration) ...[
-                                    const SizedBox(height: 8),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.session == null) ...[
+                            if (!_showLoginFields)
+                              FilledButton.icon(
+                                onPressed: widget.isAuthenticating || widget.onLogin == null
+                                    ? null
+                                    : () => setState(() => _showLoginFields = true),
+                                icon: widget.isAuthenticating
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.login),
+                                label: const Text('Zaloguj'),
+                              )
+                            else ...[
+                              Form(
+                                key: _loginFormKey,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
                                     TextFormField(
-                                      controller: _nicknameController,
-                                      maxLength: 30,
-                                      textInputAction: TextInputAction.done,
+                                      controller: _loginController,
+                                      textInputAction: TextInputAction.next,
+                                      autofillHints: const [
+                                        AutofillHints.username,
+                                        AutofillHints.email,
+                                      ],
                                       decoration: const InputDecoration(
-                                        labelText: 'Nazwa użytkownika',
-                                        hintText: 'Np. Mapownik',
+                                        labelText: 'Użytkownik/Email',
                                       ),
                                       validator: (value) {
-                                        final nickname = value?.trim() ?? '';
-                                        if (nickname.isEmpty) {
-                                          return 'Podaj nazwę użytkownika';
-                                        }
-                                        if (nickname.length < 2) {
-                                          return 'Nazwa musi mieć co najmniej 2 znaki';
+                                        if (value?.trim().isEmpty != false) {
+                                          return 'Podaj użytkownika lub email';
                                         }
                                         return null;
                                       },
                                     ),
+                                    const SizedBox(height: 8),
+                                    TextFormField(
+                                      controller: _passwordController,
+                                      obscureText: true,
+                                      textInputAction: _showRegistration ? TextInputAction.next : TextInputAction.done,
+                                      autofillHints: const [AutofillHints.password],
+                                      decoration: const InputDecoration(labelText: 'Hasło'),
+                                      validator: (value) {
+                                        if (value?.isEmpty != false) return 'Podaj hasło';
+                                        return null;
+                                      },
+                                      onFieldSubmitted: (_) {
+                                        if (!_showRegistration) _submitLogin();
+                                      },
+                                    ),
+                                    if (_showRegistration) ...[
+                                      const SizedBox(height: 8),
+                                      TextFormField(
+                                        controller: _nicknameController,
+                                        maxLength: 30,
+                                        textInputAction: TextInputAction.done,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Nazwa użytkownika',
+                                          hintText: 'Np. Mapownik',
+                                        ),
+                                        validator: (value) {
+                                          final nickname = value?.trim() ?? '';
+                                          if (nickname.isEmpty) {
+                                            return 'Podaj nazwę użytkownika';
+                                          }
+                                          if (nickname.length < 2) {
+                                            return 'Nazwa musi mieć co najmniej 2 znaki';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                onPressed: widget.isAuthenticating || widget.onLogin == null
+                                    ? null
+                                    : _showRegistration
+                                    ? _submitRegistration
+                                    : _submitLogin,
+                                icon: widget.isAuthenticating
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.login),
+                                label: Text(_showRegistration ? 'Zarejestruj' : 'Zaloguj'),
+                              ),
+                              TextButton(
+                                onPressed: widget.isAuthenticating
+                                    ? null
+                                    : () => setState(
+                                        () => _showRegistration = !_showRegistration,
+                                      ),
+                                child: Text(
+                                  _showRegistration ? 'Masz konto? Zaloguj' : 'Nie masz konta? Zarejestruj',
+                                ),
+                              ),
+                            ],
+                          ] else ...[
+                            Text(
+                              widget.session!.name,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                            const SizedBox(height: 8),
-                            FilledButton.icon(
-                              onPressed: widget.isAuthenticating || widget.onLogin == null
-                                  ? null
-                                  : _showRegistration
-                                  ? _submitRegistration
-                                  : _submitLogin,
+                            if (widget.session!.email != null)
+                              Text(
+                                widget.session!.email!,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            OutlinedButton.icon(
+                              onPressed: widget.isAuthenticating ? null : widget.onLogout,
                               icon: widget.isAuthenticating
                                   ? const SizedBox(
                                       width: 16,
                                       height: 16,
                                       child: CircularProgressIndicator(strokeWidth: 2),
                                     )
-                                  : const Icon(Icons.login),
-                              label: Text(_showRegistration ? 'Zarejestruj' : 'Zaloguj'),
-                            ),
-                            TextButton(
-                              onPressed: widget.isAuthenticating
-                                  ? null
-                                  : () => setState(
-                                      () => _showRegistration = !_showRegistration,
-                                    ),
-                              child: Text(
-                                _showRegistration ? 'Masz konto? Zaloguj' : 'Nie masz konta? Zarejestruj',
-                              ),
+                                  : const Icon(Icons.logout),
+                              label: const Text('Wyloguj'),
                             ),
                           ],
-                        ] else ...[
-                          Text(
-                            widget.session!.name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          if (widget.session!.email != null)
+                          if (widget.authError != null) ...[
+                            const SizedBox(height: 8),
                             Text(
-                              widget.session!.email!,
-                              style: Theme.of(context).textTheme.bodySmall,
+                              widget.authError!,
+                              style: TextStyle(color: Theme.of(context).colorScheme.error),
                             ),
-                          OutlinedButton.icon(
-                            onPressed: widget.isAuthenticating ? null : widget.onLogout,
-                            icon: widget.isAuthenticating
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.logout),
-                            label: const Text('Wyloguj'),
-                          ),
-                        ],
-                        if (widget.authError != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            widget.authError!,
-                            style: TextStyle(color: Theme.of(context).colorScheme.error),
-                          ),
-                        ],
-                        const Divider(height: 24),
-                        Text('Category', style: Theme.of(context).textTheme.titleMedium),
-                        for (final category in widget.categoryKeys)
+                          ],
+                          if (widget.guessSummary != null) ...[
+                            const Divider(height: 24),
+                            Text(
+                              'Podsumowanie rundy',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.guessSummary!,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                          const Divider(height: 24),
                           CheckboxListTile(
-                            title: Text(category),
-                            value: widget.selectedCategories.contains(category),
+                            title: const Text('Pokaż punkty'),
+                            value: widget.showPoints,
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             controlAffinity: ListTileControlAffinity.leading,
@@ -268,52 +307,145 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                 ? null
                                 : (selected) async {
                                     if (selected != null) {
-                                      await widget.onToggleCategory(category, selected);
+                                      await widget.onTogglePoints(selected);
                                     }
                                   },
                           ),
-                        const SizedBox(height: 16),
-                        Text('Number of places', style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                        DropdownButton<int>(
-                          value: widget.availablePlaceCount == 0 ? null : widget.targetCount,
-                          isExpanded: true,
-                          items: List.generate(
-                            widget.availablePlaceCount,
-                            (index) => DropdownMenuItem(
-                              value: index + 1,
-                              child: Text('${index + 1}'),
+                          CheckboxListTile(
+                            title: const Text('Pokaż dzielnice'),
+                            value: widget.showDistricts,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            onChanged: widget.isSubmittingGuess
+                                ? null
+                                : (selected) async {
+                                    if (selected != null) {
+                                      await widget.onToggleDistricts(selected);
+                                    }
+                                  },
+                          ),
+                          const Divider(height: 24),
+                          Text('Tryby gry', style: Theme.of(context).textTheme.titleMedium),
+                          CheckboxListTile(
+                            title: const Text('Dzielnica'),
+                            value: widget.districtModeEnabled,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            onChanged: widget.isSubmittingGuess
+                                ? null
+                                : (enabled) async {
+                                    if (enabled != null) {
+                                      await widget.onToggleDistrictMode(enabled);
+                                    }
+                                  },
+                          ),
+                          CheckboxListTile(
+                            title: const Text('Trafienie'),
+                            value: widget.hitModeEnabled,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            onChanged: widget.isSubmittingGuess
+                                ? null
+                                : (enabled) async {
+                                    if (enabled != null) {
+                                      await widget.onToggleHitMode(enabled);
+                                    }
+                                  },
+                          ),
+                          const Divider(height: 24),
+                          Text('Category', style: Theme.of(context).textTheme.titleMedium),
+                          for (final category in widget.categoryKeys)
+                            CheckboxListTile(
+                              title: Text(category),
+                              value: widget.selectedCategories.contains(category),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              onChanged: widget.isSubmittingGuess
+                                  ? null
+                                  : (selected) async {
+                                      if (selected != null) {
+                                        await widget.onToggleCategory(category, selected);
+                                      }
+                                    },
+                            ),
+                          const SizedBox(height: 16),
+                          Text('Number of places', style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 8),
+                          DropdownButton<int>(
+                            value: widget.availablePlaceCount == 0 ? null : widget.targetCount,
+                            isExpanded: true,
+                            items: List.generate(
+                              widget.availablePlaceCount,
+                              (index) => DropdownMenuItem(
+                                value: index + 1,
+                                child: Text('${index + 1}'),
+                              ),
+                            ),
+                            onChanged: widget.availablePlaceCount == 0 || widget.isSubmittingGuess
+                                ? null
+                                : (count) async {
+                                    if (count != null) {
+                                      await widget.onPrepareNewRound(targetCount: count);
+                                    }
+                                  },
+                          ),
+                          const SizedBox(height: 16),
+                          Text('Place to guess', style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 8),
+                          RadioGroup<MapPlace>(
+                            groupValue: widget.selectedTarget,
+                            onChanged: widget.isSubmittingGuess
+                                ? (_) {}
+                                : (place) {
+                                    if (place != null) unawaited(widget.onSelectTarget(place));
+                                  },
+                            child: Column(
+                              children: [
+                                for (final place in widget.remainingTargets)
+                                  RadioListTile<MapPlace>(
+                                    title: Text(place.name, overflow: TextOverflow.ellipsis),
+                                    value: place,
+                                    selected: widget.selectedTarget == place,
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                              ],
                             ),
                           ),
-                          onChanged: widget.availablePlaceCount == 0 || widget.isSubmittingGuess
-                              ? null
-                              : (count) async {
-                                  if (count != null) {
-                                    await widget.onPrepareNewRound(targetCount: count);
-                                  }
-                                },
-                        ),
-                        const SizedBox(height: 16),
-                        Text('Place to guess', style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                        DropdownButton<MapPlace>(
-                          value: widget.selectedTarget,
-                          isExpanded: true,
-                          items: widget.remainingTargets
-                              .map(
-                                (place) => DropdownMenuItem(
-                                  value: place,
-                                  child: Text(place.name, overflow: TextOverflow.ellipsis),
+                          if (widget.selectedTarget != null && widget.districtNames.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Text(
+                              'Dzielnica celu (+${TopoGuessGame.districtGuessBonus}/−${TopoGuessGame.districtGuessBonus} pkt)',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            DropdownButton<String>(
+                              value: widget.selectedDistrict,
+                              isExpanded: true,
+                              items: [
+                                DropdownMenuItem(
+                                  value: DistrictLookup.unknownAnswer,
+                                  child: Text(DistrictLookup.unknownAnswer),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: widget.isSubmittingGuess
-                              ? null
-                              : (place) async {
-                                  if (place != null) await widget.onSelectTarget(place);
-                                },
-                        ),
-                      ],
+                                for (final district in widget.districtNames)
+                                  DropdownMenuItem(
+                                    value: district,
+                                    child: Text(district, overflow: TextOverflow.ellipsis),
+                                  ),
+                              ],
+                              onChanged: widget.isSubmittingGuess
+                                  ? null
+                                  : (district) {
+                                      if (district != null) widget.onSelectDistrict(district);
+                                    },
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -345,7 +477,7 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                     ),
                     Expanded(
                       child: widget.mapViewBuilder(
-                        widget.cityViewports['Londyn']!,
+                        widget.cityViewports[widget.selectedCity] ?? widget.cityViewports['Warszawa']!,
                         (map) => widget.onMapCreated(map),
                         (data) => widget.onStyleLoaded(data),
                       ),
