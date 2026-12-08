@@ -120,5 +120,5 @@ app.*.symbols
 # Widget Preview related
 .widget_preview/
 
-# Copilot worktrees are local checkouts, not repository content.
+# Local Copilot worktrees
 /copilot-worktrees/
