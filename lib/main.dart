@@ -212,6 +212,9 @@ class _MapScreenState extends State<MapScreen> {
   bool _hitModeEnabled = true;
   GuessTimerScope _guessTimerScope = GuessTimerScope.place;
   int _timeLimitSeconds = 30;
+  GroupGameSession? _groupSession;
+  int? _completedGroupPlayerScore;
+  bool _showGroupSummary = false;
   Map<String, List<MapPlace>>? _placesByCategory;
   bool _isStyleLoaded = false;
   String _selectedCity = 'Warszawa';
@@ -401,8 +404,51 @@ class _MapScreenState extends State<MapScreen> {
     await _guessLineLayer.clear(_mapboxMap);
   }
 
+  Future<void> _startGroup(List<String> playerNames) async {
+    if (_placesByCategory == null || _placesForSelectedCategories(_placesByCategory, city: _selectedCity).isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Brak miejsc do rozpoczęcia gry grupowej.')));
+      return;
+    }
+
+    final groupSession = GroupGameSession(playerNames);
+    setState(() {
+      _groupSession = groupSession;
+      _completedGroupPlayerScore = null;
+      _showGroupSummary = false;
+    });
+    await _prepareNewRound();
+  }
+
+  Future<void> _advanceGroupPlayer() async {
+    final groupSession = _groupSession;
+    if (groupSession == null) {
+      throw StateError('Nie rozpoczęto gry grupowej.');
+    }
+
+    setState(() {
+      groupSession.advanceToNextPlayer();
+      _completedGroupPlayerScore = null;
+    });
+    await _prepareNewRound();
+  }
+
+  void _showGroupSummaryBoard() {
+    setState(() => _showGroupSummary = true);
+  }
+
+  Future<void> _finishGroup() async {
+    setState(() {
+      _groupSession = null;
+      _completedGroupPlayerScore = null;
+      _showGroupSummary = false;
+    });
+    await _prepareNewRound();
+  }
+
   Future<void> _handleMapTap(MapboxMap mapboxMap, Point clickedPoint) async {
-    if (_isSubmittingGuess) return;
+    if (_isSubmittingGuess || _completedGroupPlayerScore != null || _showGroupSummary) return;
     if (_selectedCategories.isEmpty) {
       final district = _dzielniceBoundaryLayer.districtAt(clickedPoint);
       ScaffoldMessenger.of(context)
@@ -447,12 +493,17 @@ class _MapScreenState extends State<MapScreen> {
       );
       final distanceKm = result.distanceMeters / 1000;
       final remainingTargets = _remainingTargets.where((place) => place != target).toList();
+      final isGroupGameComplete = remainingTargets.isEmpty && _groupSession != null;
 
       if (!mounted) return;
       setState(() {
         _remainingTargets = remainingTargets;
         _selectedTarget = remainingTargets.isEmpty ? null : remainingTargets.first;
         _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
+        if (isGroupGameComplete) {
+          _groupSession!.recordCurrentPlayerScore(result.totalScore);
+          _completedGroupPlayerScore = result.totalScore;
+        }
       });
       _guessTimer
         ..stop()
@@ -482,9 +533,13 @@ class _MapScreenState extends State<MapScreen> {
       final message = remainingTargets.isEmpty
           ? 'Odległość: ${distanceKm.toStringAsFixed(2)} km • $scoreSummary$districtResult Wynik końcowy: ${result.totalScore} pkt.'
           : 'Odległość: ${distanceKm.toStringAsFixed(2)} km • $scoreSummary$districtResult';
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      if (isGroupGameComplete) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      }
     } finally {
       if (mounted) {
         setState(() => _isSubmittingGuess = false);
@@ -580,6 +635,11 @@ class _MapScreenState extends State<MapScreen> {
       selectedDistrict: _selectedDistrict,
       guessTimerScope: _guessTimerScope,
       timeLimitSeconds: _timeLimitSeconds,
+      groupPlayers: _groupSession?.players ?? const [],
+      groupCurrentPlayerIndex: _groupSession?.currentPlayerIndex ?? 0,
+      groupScores: _groupSession?.scores ?? const {},
+      completedGroupPlayerScore: _completedGroupPlayerScore,
+      showGroupSummary: _showGroupSummary,
       onToggleCategory: _toggleCategory,
       onToggleDistricts: _toggleDistricts,
       onTogglePoints: _togglePoints,
@@ -588,6 +648,10 @@ class _MapScreenState extends State<MapScreen> {
       onSelectDistrict: _selectDistrict,
       onGuessTimerScopeChanged: (scope) => setState(() => _guessTimerScope = scope),
       onTimeLimitChanged: (seconds) => setState(() => _timeLimitSeconds = seconds),
+      onStartGroup: _startGroup,
+      onNextGroupPlayer: _advanceGroupPlayer,
+      onShowGroupSummary: _showGroupSummaryBoard,
+      onFinishGroup: _finishGroup,
       onPrepareNewRound: _prepareNewRound,
       onSelectTarget: _selectTarget,
       onSelectCity: _selectCity,

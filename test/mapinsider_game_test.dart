@@ -1,9 +1,58 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mapinsider_flutter_app/mapinsider_game.dart';
+import 'package:mapinsider/mapinsider_game.dart';
 
 void main() {
+  test('GroupGameSession validates players and records scores in turn order', () {
+    final group = GroupGameSession([' Ada ', 'Bartek']);
+
+    expect(group.players, ['Ada', 'Bartek']);
+    expect(group.currentPlayer, 'Ada');
+    expect(group.isLastPlayer, isFalse);
+    expect(() => GroupGameSession(['Ada', 'ada']), throwsArgumentError);
+    expect(() => group.advanceToNextPlayer(), throwsStateError);
+
+    group.recordCurrentPlayerScore(120);
+    group.advanceToNextPlayer();
+    expect(group.currentPlayer, 'Bartek');
+    expect(group.isLastPlayer, isTrue);
+    group.recordCurrentPlayerScore(90);
+
+    expect(group.scores, {'Ada': 120, 'Bartek': 90});
+    expect(() => group.advanceToNextPlayer(), throwsStateError);
+  });
+
+  test('group scoring ranks Adam, Ewa, and Julia by their guess accuracy', () {
+    final group = GroupGameSession(['Adam', 'Ewa', 'Julia']);
+
+    void playRound(List<double> guessDistancesMeters) {
+      final game = TopoGuessGame(random: Random(1));
+      for (final distanceMeters in guessDistancesMeters) {
+        game.submitPlaceGuess(
+          targetLat: 0,
+          targetLon: 0,
+          userLat: distanceMeters / 6371000 * 180 / pi,
+          userLon: 0,
+          elapsed: Duration.zero,
+          isFinalGuess: false,
+        );
+      }
+
+      group.recordCurrentPlayerScore(game.score);
+      if (!group.isLastPlayer) group.advanceToNextPlayer();
+    }
+
+    playRound([500]);
+    playRound([200]);
+    playRound([1, 600, 1000]);
+
+    expect(group.scores, {'Adam': 50, 'Ewa': 80, 'Julia': 140});
+    final rankedScores = group.scores.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    expect(rankedScores.map((entry) => entry.key), ['Julia', 'Ewa', 'Adam']);
+    expect(rankedScores.map((entry) => entry.value), [140, 80, 50]);
+  });
+
   test('chooseRandomTargets returns the requested number without duplicates', () {
     final game = TopoGuessGame(random: Random(1));
 
