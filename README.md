@@ -1,4 +1,4 @@
-# mapinsider_flutter_app
+# MapInsider
 
 The MapInsider Flutter project.
 

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mapinsider_flutter_app/district_lookup.dart';
+import 'package:mapinsider/district_lookup.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
