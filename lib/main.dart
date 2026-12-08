@@ -210,6 +210,11 @@ class _MapScreenState extends State<MapScreen> {
   bool _showPoints = false;
   bool _districtModeEnabled = true;
   bool _hitModeEnabled = true;
+  GuessTimerScope _guessTimerScope = GuessTimerScope.place;
+  int _timeLimitSeconds = 30;
+  GroupGameSession? _groupSession;
+  int? _completedGroupPlayerScore;
+  bool _showGroupSummary = false;
   Map<String, List<MapPlace>>? _placesByCategory;
   bool _isStyleLoaded = false;
   String _selectedCity = 'Warszawa';
@@ -219,19 +224,11 @@ class _MapScreenState extends State<MapScreen> {
   String _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
   int _targetCount = TopoGuessGame.initialTargetCount;
   final _guessTimer = Stopwatch();
+  final _roundTimer = Stopwatch();
   bool _isSubmittingGuess = false;
   int _citySelectionVersion = 0;
-  String? _guessSummary;
-  int _totalHitPoints = 0;
-  int _totalDistrictPoints = 0;
-
-  void _clearGuessSummary() {
-    if (_guessSummary == null) return;
-    setState(() => _guessSummary = null);
-  }
 
   Future<void> _selectCity(String city) async {
-    _clearGuessSummary();
     final viewport = widget.cityViewports[city];
     if (viewport == null) {
       throw StateError('Brak konfiguracji viewportu dla miasta "$city".');
@@ -284,7 +281,6 @@ class _MapScreenState extends State<MapScreen> {
     if (mapboxMap == null) return;
     _isStyleLoaded = false;
 
-    await _mapMarkers.onStyleLoaded(mapboxMap);
     await _guessLineLayer.onStyleLoaded(mapboxMap);
     await _dzielniceBoundaryLayer.onStyleLoaded(mapboxMap);
     await _dzielniceBoundaryLayer.setVisible(mapboxMap, _showDistricts);
@@ -300,7 +296,6 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _toggleCategory(String category, bool selected) async {
-    _clearGuessSummary();
     if (!_categoryDataKeys.containsKey(category)) {
       throw StateError('Nieznana kategoria miejsc "$category".');
     }
@@ -317,7 +312,6 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _toggleDistricts(bool showDistricts) async {
-    _clearGuessSummary();
     setState(() => _showDistricts = showDistricts);
 
     final mapboxMap = _mapboxMap;
@@ -326,7 +320,6 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _togglePoints(bool showPoints) async {
-    _clearGuessSummary();
     setState(() => _showPoints = showPoints);
 
     final mapboxMap = _mapboxMap;
@@ -335,7 +328,6 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _toggleDistrictMode(bool enabled) async {
-    _clearGuessSummary();
     setState(() {
       _districtModeEnabled = enabled;
       _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
@@ -343,12 +335,10 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _toggleHitMode(bool enabled) async {
-    _clearGuessSummary();
     setState(() => _hitModeEnabled = enabled);
   }
 
   void _selectDistrict(String? district) {
-    _clearGuessSummary();
     setState(() => _selectedDistrict = district ?? DzielniceBoundaryLayer.unknownAnswer);
   }
 
@@ -385,22 +375,24 @@ class _MapScreenState extends State<MapScreen> {
     _guessTimer
       ..stop()
       ..reset();
-    if (targets.isNotEmpty) _guessTimer.start();
+    _roundTimer
+      ..stop()
+      ..reset();
+    if (targets.isNotEmpty) {
+      _guessTimer.start();
+      _roundTimer.start();
+    }
 
     setState(() {
       _targetCount = targets.isEmpty ? 1 : targets.length;
       _remainingTargets = targets;
       _selectedTarget = targets.isEmpty ? null : targets.first;
       _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
-      _guessSummary = null;
-      _totalHitPoints = 0;
-      _totalDistrictPoints = 0;
     });
     await _guessLineLayer.clear(_mapboxMap);
   }
 
   Future<void> _selectTarget(MapPlace target) async {
-    _clearGuessSummary();
     setState(() {
       _selectedTarget = target;
       _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
@@ -412,8 +404,51 @@ class _MapScreenState extends State<MapScreen> {
     await _guessLineLayer.clear(_mapboxMap);
   }
 
+  Future<void> _startGroup(List<String> playerNames) async {
+    if (_placesByCategory == null || _placesForSelectedCategories(_placesByCategory, city: _selectedCity).isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Brak miejsc do rozpoczęcia gry grupowej.')));
+      return;
+    }
+
+    final groupSession = GroupGameSession(playerNames);
+    setState(() {
+      _groupSession = groupSession;
+      _completedGroupPlayerScore = null;
+      _showGroupSummary = false;
+    });
+    await _prepareNewRound();
+  }
+
+  Future<void> _advanceGroupPlayer() async {
+    final groupSession = _groupSession;
+    if (groupSession == null) {
+      throw StateError('Nie rozpoczęto gry grupowej.');
+    }
+
+    setState(() {
+      groupSession.advanceToNextPlayer();
+      _completedGroupPlayerScore = null;
+    });
+    await _prepareNewRound();
+  }
+
+  void _showGroupSummaryBoard() {
+    setState(() => _showGroupSummary = true);
+  }
+
+  Future<void> _finishGroup() async {
+    setState(() {
+      _groupSession = null;
+      _completedGroupPlayerScore = null;
+      _showGroupSummary = false;
+    });
+    await _prepareNewRound();
+  }
+
   Future<void> _handleMapTap(MapboxMap mapboxMap, Point clickedPoint) async {
-    if (_isSubmittingGuess) return;
+    if (_isSubmittingGuess || _completedGroupPlayerScore != null || _showGroupSummary) return;
     if (_selectedCategories.isEmpty) {
       final district = _dzielniceBoundaryLayer.districtAt(clickedPoint);
       ScaffoldMessenger.of(context)
@@ -429,7 +464,7 @@ class _MapScreenState extends State<MapScreen> {
 
     setState(() => _isSubmittingGuess = true);
     try {
-      final elapsed = _guessTimer.elapsed;
+      final elapsed = _guessTimerScope == GuessTimerScope.round ? _roundTimer.elapsed : _guessTimer.elapsed;
       await _mapMarkers.addTapMarker(mapboxMap, clickedPoint);
       _guessLineLayer.setClickedPoint(clickedPoint);
       await _guessLineLayer.update(mapboxMap, targetPoint: target.point);
@@ -452,26 +487,32 @@ class _MapScreenState extends State<MapScreen> {
         userLon: clickedPoint.coordinates.lng.toDouble(),
         elapsed: elapsed,
         isFinalGuess: isFinalGuess,
+        timeLimit: Duration(seconds: _timeLimitSeconds),
         hitModeEnabled: _hitModeEnabled,
         districtPoints: districtPoints,
       );
       final distanceKm = result.distanceMeters / 1000;
       final remainingTargets = _remainingTargets.where((place) => place != target).toList();
+      final isGroupGameComplete = remainingTargets.isEmpty && _groupSession != null;
 
       if (!mounted) return;
       setState(() {
         _remainingTargets = remainingTargets;
         _selectedTarget = remainingTargets.isEmpty ? null : remainingTargets.first;
         _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
-        _totalHitPoints += result.hitPoints;
-        _totalDistrictPoints += result.districtPoints;
-        _guessSummary =
-            'Podsumowanie: trafienie $_totalHitPoints pkt • dzielnica $_totalDistrictPoints pkt • łącznie ${result.totalScore} pkt.';
+        if (isGroupGameComplete) {
+          _groupSession!.recordCurrentPlayerScore(result.totalScore);
+          _completedGroupPlayerScore = result.totalScore;
+        }
       });
       _guessTimer
         ..stop()
         ..reset();
-      if (remainingTargets.isNotEmpty) _guessTimer.start();
+      if (remainingTargets.isNotEmpty) {
+        _guessTimer.start();
+      } else {
+        _roundTimer.stop();
+      }
 
       final districtResult = !_districtModeEnabled
           ? ''
@@ -492,9 +533,13 @@ class _MapScreenState extends State<MapScreen> {
       final message = remainingTargets.isEmpty
           ? 'Odległość: ${distanceKm.toStringAsFixed(2)} km • $scoreSummary$districtResult Wynik końcowy: ${result.totalScore} pkt.'
           : 'Odległość: ${distanceKm.toStringAsFixed(2)} km • $scoreSummary$districtResult';
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      if (isGroupGameComplete) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      }
     } finally {
       if (mounted) {
         setState(() => _isSubmittingGuess = false);
@@ -586,15 +631,27 @@ class _MapScreenState extends State<MapScreen> {
       showPoints: _showPoints,
       districtModeEnabled: _districtModeEnabled,
       hitModeEnabled: _hitModeEnabled,
-      guessSummary: _guessSummary,
       districtNames: _districtModeEnabled && _selectedCity == 'Warszawa' ? _dzielniceBoundaryLayer.districtNames : const [],
       selectedDistrict: _selectedDistrict,
+      guessTimerScope: _guessTimerScope,
+      timeLimitSeconds: _timeLimitSeconds,
+      groupPlayers: _groupSession?.players ?? const [],
+      groupCurrentPlayerIndex: _groupSession?.currentPlayerIndex ?? 0,
+      groupScores: _groupSession?.scores ?? const {},
+      completedGroupPlayerScore: _completedGroupPlayerScore,
+      showGroupSummary: _showGroupSummary,
       onToggleCategory: _toggleCategory,
       onToggleDistricts: _toggleDistricts,
       onTogglePoints: _togglePoints,
       onToggleDistrictMode: _toggleDistrictMode,
       onToggleHitMode: _toggleHitMode,
       onSelectDistrict: _selectDistrict,
+      onGuessTimerScopeChanged: (scope) => setState(() => _guessTimerScope = scope),
+      onTimeLimitChanged: (seconds) => setState(() => _timeLimitSeconds = seconds),
+      onStartGroup: _startGroup,
+      onNextGroupPlayer: _advanceGroupPlayer,
+      onShowGroupSummary: _showGroupSummaryBoard,
+      onFinishGroup: _finishGroup,
       onPrepareNewRound: _prepareNewRound,
       onSelectTarget: _selectTarget,
       onSelectCity: _selectCity,

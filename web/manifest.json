@@ -1,11 +1,11 @@
 {
-    "name": "mapinsider_flutter_app",
-    "short_name": "mapinsider_flutter_app",
+    "name": "MapInsider",
+    "short_name": "MapInsider",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "MapInsider Flutter project",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
