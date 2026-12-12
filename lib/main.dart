@@ -505,6 +505,19 @@ class _MapScreenState extends State<MapScreen> {
           _completedGroupPlayerScore = result.totalScore;
         }
       });
+      final groupSession = _groupSession;
+      if (groupSession != null) {
+        debugPrint(
+          '[group-score] ${groupSession.currentPlayer}, próba ${_game.attempts}: '
+          '+${result.points} pkt, suma ${result.totalScore} pkt',
+        );
+        if (isGroupGameComplete && groupSession.isLastPlayer) {
+          debugPrint('[group-score] Wyniki końcowe:');
+          for (final player in groupSession.players) {
+            debugPrint('[group-score] $player: ${groupSession.scores[player] ?? 0} pkt');
+          }
+        }
+      }
       _guessTimer
         ..stop()
         ..reset();

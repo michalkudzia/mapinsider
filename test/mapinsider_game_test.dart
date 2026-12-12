@@ -53,6 +53,39 @@ void main() {
     expect(rankedScores.map((entry) => entry.value), [140, 80, 50]);
   });
 
+  test('group scoring sums five guesses for each player', () {
+    final group = GroupGameSession(['Adam', 'Ewa', 'Marcin']);
+    final guessesByPlayer = {
+      'Adam': [13, 30, 1, 0, 22],
+      'Ewa': [32, 21, 0, 3, 0],
+      'Marcin': [0, 17, 11, 5, 1],
+    };
+
+    for (final entry in guessesByPlayer.entries) {
+      final game = TopoGuessGame(random: Random(1));
+      for (var index = 0; index < entry.value.length; index++) {
+        final expectedPoints = entry.value[index];
+        final distanceMeters = (100 - expectedPoints) * 10.0;
+        final result = game.submitPlaceGuess(
+          targetLat: 0,
+          targetLon: 0,
+          userLat: distanceMeters / 6371000 * 180 / pi,
+          userLon: 0,
+          elapsed: Duration.zero,
+          isFinalGuess: index == entry.value.length - 1,
+        );
+
+        expect(result.points, expectedPoints);
+      }
+
+      expect(group.currentPlayer, entry.key);
+      group.recordCurrentPlayerScore(game.score);
+      if (!group.isLastPlayer) group.advanceToNextPlayer();
+    }
+
+    expect(group.scores, {'Adam': 66, 'Ewa': 56, 'Marcin': 34});
+  });
+
   test('chooseRandomTargets returns the requested number without duplicates', () {
     final game = TopoGuessGame(random: Random(1));
 
