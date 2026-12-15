@@ -1,6 +1,5 @@
 import 'dart:developer' as developer;
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:logging/logging.dart' show Level;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -88,7 +87,6 @@ final class DzielniceBoundaryLayer {
       );
     }
 
-    debugPrint('[warszawa-dzielnice] boundaries loaded');
     developer.log(
       'Warszawa districts GeoJSON loaded.',
       name: 'warszawa-dzielnice',
