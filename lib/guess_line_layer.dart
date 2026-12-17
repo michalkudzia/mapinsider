@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:material_ui/material_ui.dart' show Color, Colors;
-import 'package:logging/logging.dart' show Level;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 final class GuessLineLayer {
@@ -63,13 +61,6 @@ final class GuessLineLayer {
 
     await source.updateGeoJSON(
       jsonEncode({'type': 'FeatureCollection', 'features': features}),
-    );
-
-    developer.log(
-      'GeoJSON updated with ${features.length} features.',
-      name: 'guess-line',
-      level: Level.INFO.value,
-      stackTrace: StackTrace.current,
     );
   }
 

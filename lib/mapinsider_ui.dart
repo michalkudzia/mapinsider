@@ -808,11 +808,15 @@ class _GroupSetupDialog extends StatefulWidget {
 class _GroupSetupDialogState extends State<_GroupSetupDialog> {
   final _formKey = GlobalKey<FormState>();
   final _playerControllers = [TextEditingController(), TextEditingController()];
+  final _playerFocusNodes = [FocusNode(), FocusNode()];
 
   @override
   void dispose() {
     for (final controller in _playerControllers) {
       controller.dispose();
+    }
+    for (final focusNode in _playerFocusNodes) {
+      focusNode.dispose();
     }
     super.dispose();
   }
@@ -835,8 +839,20 @@ class _GroupSetupDialogState extends State<_GroupSetupDialog> {
 
   void _removePlayer(int index) {
     final controller = _playerControllers.removeAt(index);
+    final focusNode = _playerFocusNodes.removeAt(index);
     setState(() {});
     controller.dispose();
+    focusNode.dispose();
+  }
+
+  void _addPlayer() {
+    final focusNode = FocusNode();
+    _playerControllers.add(TextEditingController());
+    _playerFocusNodes.add(focusNode);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusNode.requestFocus();
+    });
   }
 
   @override
@@ -862,6 +878,7 @@ class _GroupSetupDialogState extends State<_GroupSetupDialog> {
                           child: TextFormField(
                             key: ValueKey('group-player-$index'),
                             controller: _playerControllers[index],
+                            focusNode: _playerFocusNodes[index],
                             autofocus: index == 0,
                             textInputAction: index == _playerControllers.length - 1 ? TextInputAction.done : TextInputAction.next,
                             decoration: InputDecoration(labelText: 'Gracz ${index + 1}'),
@@ -883,7 +900,7 @@ class _GroupSetupDialogState extends State<_GroupSetupDialog> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: () => setState(() => _playerControllers.add(TextEditingController())),
+                    onPressed: _addPlayer,
                     icon: const Icon(Icons.add),
                     label: const Text('Dodaj gracza'),
                   ),
