@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:math';
 
 enum GuessTimerScope { round, place }
@@ -75,6 +76,16 @@ class TopoGuessGame {
 
   static const int initialTargetCount = 5;
   static const int districtGuessBonus = 50;
+  static const int defaultTimeLimitSeconds = 60;
+  static const int defaultMaxDistanceMeters = 5000;
+
+  static List<String> _buildInitialLog() => [
+    "Rozpoczęto grę topograficzną z Mapbox!",
+    "initialTargetCount: $initialTargetCount",
+    "districtGuessBonus: $districtGuessBonus",
+    "defaultTimeLimitSeconds: $defaultTimeLimitSeconds",
+    "defaultMaxDistanceMeters: $defaultMaxDistanceMeters",
+  ];
 
   static int districtGuessPoints({
     required String? selectedDistrict,
@@ -82,6 +93,10 @@ class TopoGuessGame {
   }) {
     if (selectedDistrict == null || targetDistrict == null) return 0;
     return selectedDistrict == targetDistrict ? districtGuessBonus : -districtGuessBonus;
+  }
+
+  static int _distanceDeviationPoints(double distanceMeters) {
+    return max (0, (((defaultMaxDistanceMeters - distanceMeters)/defaultMaxDistanceMeters) * 100).round());
   }
 
   int score = 0;
@@ -95,7 +110,8 @@ class TopoGuessGame {
     this.targetName = "Pałac Kultury i Nauki",
     Random? random,
   }) : _random = random ?? Random() {
-    log.add("Rozpoczęto grę topograficzną z Mapbox!");
+    log = _buildInitialLog();
+    developer.log(log.toString(), name: 'TopoGuessGame');
   }
 
   List<T> chooseRandomTargets<T>({
@@ -152,7 +168,8 @@ class TopoGuessGame {
     score = 0;
     attempts = 0;
     gameOver = false;
-    log = ["Rozpoczęto grę topograficzną z Mapbox!"];
+    log = _buildInitialLog();
+    developer.log(log.toString(), name: 'TopoGuessGame');
   }
 
   PlaceGuessResult submitPlaceGuess({
@@ -162,7 +179,7 @@ class TopoGuessGame {
     required double userLon,
     required Duration elapsed,
     required bool isFinalGuess,
-    Duration timeLimit = const Duration(seconds: 30),
+    Duration timeLimit = const Duration(seconds: defaultTimeLimitSeconds),
     bool hitModeEnabled = true,
     int districtPoints = 0,
   }) {
@@ -172,7 +189,8 @@ class TopoGuessGame {
 
     attempts++;
     final distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
-    final distancePoints = hitModeEnabled ? max(0, (100 - (distanceMeters / 10)).round()) : 0;
+    final distancePoints = hitModeEnabled ? _distanceDeviationPoints(distanceMeters) : 0;
+    // (0, (100 - (distanceMeters / 10)).round()) : 0;
     final timeMultiplier = (1 - elapsed.inMilliseconds / timeLimit.inMilliseconds).clamp(0.0, 1.0);
     final hitPoints = (distancePoints * timeMultiplier).round();
     final points = hitPoints + districtPoints;
@@ -196,7 +214,7 @@ class TopoGuessGame {
     double distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
 
     // Punktacja: im bliżej celu, tym więcej punktów
-    int points = max(0, (100 - (distanceMeters / 10)).round());
+    int points = _distanceDeviationPoints(distanceMeters); // (0, (defaultMaxDistanceMeters - distanceMeters).round());
     score += points;
 
     String resultMsg = "Próba $attempts: Dystans to ${distanceMeters.toStringAsFixed(0)}m. Zdobyto: $points pkt.";

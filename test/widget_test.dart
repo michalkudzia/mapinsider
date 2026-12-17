@@ -166,6 +166,15 @@ void main() {
     await tester.ensureVisible(find.text('Grupa'));
     await tester.tap(find.text('Grupa'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Dodaj gracza'));
+    await tester.pumpAndSettle();
+    final newPlayerEditable = find.descendant(
+      of: find.byKey(const ValueKey('group-player-2')),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(newPlayerEditable).focusNode.hasFocus, isTrue);
+    await tester.tap(find.byTooltip('Usuń gracza 3'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('group-player-0')), ' Ada ');
     await tester.enterText(find.byKey(const ValueKey('group-player-1')), 'ada');
     await tester.tap(find.text('Rozpocznij'));
