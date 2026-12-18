@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
+import 'package:logging/logging.dart' show Level;
 
 import 'mapinsider_game.dart';
 import 'guess_line_layer.dart';
@@ -729,6 +731,7 @@ Future<String> getMapboxAccessToken() async {
     accessToken = config['mapbox_access_token'] ?? '';
   } catch (e) {
     debugPrint("Błąd wczytywania pliku konfiguracyjnego: $e");
+    developer.log("Błąd wczytywania pliku konfiguracyjnego: $e", level: Level.SEVERE.value);
   }
   return accessToken;
 }
@@ -738,6 +741,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final String accessToken = await getMapboxAccessToken();
   debugPrint("Access Token: $accessToken");
+  developer.log("Access Token: $accessToken", level: Level.INFO.value);
   // Pass your access token to MapboxOptions so you can load a map
   MapboxOptions.setAccessToken(accessToken);
   runApp(const MyApp());
