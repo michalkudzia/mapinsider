@@ -1,5 +1,6 @@
 {
   "city": "Chicago",
+  "viewport": {"center": {"lng": -87.6298, "lat": 41.8781}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [

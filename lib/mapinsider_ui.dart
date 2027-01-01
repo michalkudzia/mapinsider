@@ -301,12 +301,18 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 32,
         title: const Text('MapInsider'),
         actions: [
           IconButton(
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            padding: EdgeInsets.zero,
             tooltip: _showSettings ? 'Zamknij ustawienia' : 'Ustawienia',
             onPressed: () => setState(() => _showSettings = !_showSettings),
-            icon: Icon(_showSettings ? Icons.close : Icons.settings_outlined),
+            icon: Icon(
+              _showSettings ? Icons.close : Icons.settings_outlined,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 8),
         ],
@@ -316,13 +322,14 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
           final sidebarWidth = constraints.maxWidth < 600 ? 160.0 : 240.0;
           final settingsPanelWidth = constraints.maxWidth < 360 ? constraints.maxWidth : 360.0;
           return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
                 width: sidebarWidth,
                 child: Material(
                   color: Theme.of(context).colorScheme.surface,
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                     child: SingleChildScrollView(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -502,79 +509,6 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                             tilePadding: EdgeInsets.zero,
                             childrenPadding: EdgeInsets.zero,
                             children: [
-                              CheckboxListTile(
-                                title: const Text('Pokaż punkty'),
-                                value: widget.showPoints,
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity: ListTileControlAffinity.leading,
-                                onChanged: widget.isSubmittingGuess
-                                    ? null
-                                    : (selected) async {
-                                        if (selected != null) {
-                                          await widget.onTogglePoints(selected);
-                                        }
-                                      },
-                              ),
-                              CheckboxListTile(
-                                title: const Text('Pokaż dzielnice'),
-                                value: widget.showDistricts,
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity: ListTileControlAffinity.leading,
-                                onChanged: widget.isSubmittingGuess
-                                    ? null
-                                    : (selected) async {
-                                        if (selected != null) {
-                                          await widget.onToggleDistricts(selected);
-                                        }
-                                      },
-                              ),
-                              Text('Tryby gry', style: Theme.of(context).textTheme.titleMedium),
-                              CheckboxListTile(
-                                title: const Text('Dzielnica'),
-                                value: widget.districtModeEnabled,
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity: ListTileControlAffinity.leading,
-                                onChanged: widget.isSubmittingGuess
-                                    ? null
-                                    : (enabled) async {
-                                        if (enabled != null) {
-                                          await widget.onToggleDistrictMode(enabled);
-                                        }
-                                      },
-                              ),
-                              CheckboxListTile(
-                                title: const Text('Trafienie'),
-                                value: widget.hitModeEnabled,
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity: ListTileControlAffinity.leading,
-                                onChanged: widget.isSubmittingGuess
-                                    ? null
-                                    : (enabled) async {
-                                        if (enabled != null) {
-                                          await widget.onToggleHitMode(enabled);
-                                        }
-                                      },
-                              ),
-                              Text('Kategorie', style: Theme.of(context).textTheme.titleMedium),
-                              for (final category in widget.categoryKeys)
-                                CheckboxListTile(
-                                  title: Text(category),
-                                  value: widget.selectedCategories.contains(category),
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  controlAffinity: ListTileControlAffinity.leading,
-                                  onChanged: widget.isSubmittingGuess
-                                      ? null
-                                      : (selected) async {
-                                          if (selected != null) {
-                                            await widget.onToggleCategory(category, selected);
-                                          }
-                                        },
-                                ),
                               const SizedBox(height: 8),
                               Text('Liczba miejsc', style: Theme.of(context).textTheme.titleMedium),
                               DropdownButton<int>(
@@ -600,23 +534,25 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                           const SizedBox(height: 8),
                           Text('Miejsca do zgadywania', style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 8),
-                          RadioGroup<MapPlace>(
-                            groupValue: widget.selectedTarget,
+                          RadioGroup<String>(
+                            groupValue: widget.selectedTarget?.name,
                             onChanged: widget.isSubmittingGuess
                                 ? (_) {}
-                                : (place) {
+                                : (name) {
+                                    if (name == null) return;
+                                    final place = widget.remainingTargets.where((item) => item.name == name).firstOrNull;
                                     if (place != null) unawaited(widget.onSelectTarget(place));
                                   },
                             child: Column(
                               children: [
                                 for (final place in widget.remainingTargets)
-                                  RadioListTile<MapPlace>(
+                                  RadioListTile<String>(
                                     title: Text(place.name, overflow: TextOverflow.ellipsis),
-                                    value: place,
-                                    selected: widget.selectedTarget == place,
+                                    value: place.name,
+                                    selected: widget.selectedTarget?.name == place.name,
                                     dense: true,
                                     contentPadding: EdgeInsets.zero,
-                                    visualDensity: VisualDensity.compact,
+                                    visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
                                   ),
                               ],
                             ),
@@ -779,6 +715,83 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                               if (seconds != null) widget.onTimeLimitChanged(seconds);
                                             },
                                     ),
+                                    const SizedBox(height: 16),
+                                    Text('Wyświetlanie', style: Theme.of(context).textTheme.titleMedium),
+                                    CheckboxListTile(
+                                      title: const Text('Pokaż punkty'),
+                                      value: widget.showPoints,
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity: ListTileControlAffinity.leading,
+                                      onChanged: widget.isSubmittingGuess
+                                          ? null
+                                          : (selected) async {
+                                              if (selected != null) {
+                                                await widget.onTogglePoints(selected);
+                                              }
+                                            },
+                                    ),
+                                    CheckboxListTile(
+                                      title: const Text('Pokaż dzielnice'),
+                                      value: widget.showDistricts,
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity: ListTileControlAffinity.leading,
+                                      onChanged: widget.isSubmittingGuess
+                                          ? null
+                                          : (selected) async {
+                                              if (selected != null) {
+                                                await widget.onToggleDistricts(selected);
+                                              }
+                                            },
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text('Tryby gry', style: Theme.of(context).textTheme.titleMedium),
+                                    CheckboxListTile(
+                                      title: const Text('Dzielnica'),
+                                      value: widget.districtModeEnabled,
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity: ListTileControlAffinity.leading,
+                                      onChanged: widget.isSubmittingGuess
+                                          ? null
+                                          : (enabled) async {
+                                              if (enabled != null) {
+                                                await widget.onToggleDistrictMode(enabled);
+                                              }
+                                            },
+                                    ),
+                                    CheckboxListTile(
+                                      title: const Text('Trafienie'),
+                                      value: widget.hitModeEnabled,
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity: ListTileControlAffinity.leading,
+                                      onChanged: widget.isSubmittingGuess
+                                          ? null
+                                          : (enabled) async {
+                                              if (enabled != null) {
+                                                await widget.onToggleHitMode(enabled);
+                                              }
+                                            },
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text('Kategorie', style: Theme.of(context).textTheme.titleMedium),
+                                    for (final category in widget.categoryKeys)
+                                      CheckboxListTile(
+                                        title: Text(category),
+                                        value: widget.selectedCategories.contains(category),
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        controlAffinity: ListTileControlAffinity.leading,
+                                        onChanged: widget.isSubmittingGuess
+                                            ? null
+                                            : (selected) async {
+                                                if (selected != null) {
+                                                  await widget.onToggleCategory(category, selected);
+                                                }
+                                              },
+                                      ),
                                   ],
                                 ),
                               ),
@@ -808,11 +821,15 @@ class _GroupSetupDialog extends StatefulWidget {
 class _GroupSetupDialogState extends State<_GroupSetupDialog> {
   final _formKey = GlobalKey<FormState>();
   final _playerControllers = [TextEditingController(), TextEditingController()];
+  final _playerFocusNodes = [FocusNode(), FocusNode()];
 
   @override
   void dispose() {
     for (final controller in _playerControllers) {
       controller.dispose();
+    }
+    for (final focusNode in _playerFocusNodes) {
+      focusNode.dispose();
     }
     super.dispose();
   }
@@ -835,8 +852,20 @@ class _GroupSetupDialogState extends State<_GroupSetupDialog> {
 
   void _removePlayer(int index) {
     final controller = _playerControllers.removeAt(index);
+    final focusNode = _playerFocusNodes.removeAt(index);
     setState(() {});
     controller.dispose();
+    focusNode.dispose();
+  }
+
+  void _addPlayer() {
+    final focusNode = FocusNode();
+    _playerControllers.add(TextEditingController());
+    _playerFocusNodes.add(focusNode);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusNode.requestFocus();
+    });
   }
 
   @override
@@ -862,6 +891,7 @@ class _GroupSetupDialogState extends State<_GroupSetupDialog> {
                           child: TextFormField(
                             key: ValueKey('group-player-$index'),
                             controller: _playerControllers[index],
+                            focusNode: _playerFocusNodes[index],
                             autofocus: index == 0,
                             textInputAction: index == _playerControllers.length - 1 ? TextInputAction.done : TextInputAction.next,
                             decoration: InputDecoration(labelText: 'Gracz ${index + 1}'),
@@ -883,7 +913,7 @@ class _GroupSetupDialogState extends State<_GroupSetupDialog> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: () => setState(() => _playerControllers.add(TextEditingController())),
+                    onPressed: _addPlayer,
                     icon: const Icon(Icons.add),
                     label: const Text('Dodaj gracza'),
                   ),

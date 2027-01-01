@@ -3,7 +3,7 @@ description: Scaffolding for Flutter Widget Previews
 publish_to: none
 version: 0.0.1
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.14.3
 dependencies:
   dtd: ^4.0.0
   flutter:
@@ -12,8 +12,8 @@ dependencies:
   google_fonts: ^9.0.0
   json_rpc_2: ^4.1.0
   mapinsider:
-    path: ..
-  material_ui: ^1.11.1
+    path: E:/Projekty/Flutter/mapinsider
+  material_ui: ^1.14.0
   path: ^1.9.1
   stack_trace: ^1.12.2
   url_launcher: ^6.3.3
@@ -24,4 +24,4 @@ flutter:
   uses-material-design: true
 dependency_overrides:
   mapinsider:
-    path: ..
+    path: E:/Projekty/Flutter/mapinsider

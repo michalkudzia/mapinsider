@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:math' as math;
+// import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+/*
 double calculateStraightLineDistanceKm(Point target, Point clickedPoint) {
   const earthRadiusKm = 6371.0088;
   final targetLatitude = target.coordinates.lat * math.pi / 180;
@@ -18,6 +19,7 @@ double calculateStraightLineDistanceKm(Point target, Point clickedPoint) {
 
   return 2 * earthRadiusKm * math.asin(math.sqrt(normalizedHaversine));
 }
+*/
 
 final class MapMarkers {
   static const _placesSourceId = 'city-places-source';

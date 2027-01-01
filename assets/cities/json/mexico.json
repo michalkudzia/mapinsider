@@ -1,5 +1,6 @@
 {
   "city": "Meksyk",
+  "viewport": {"center": {"lng": -99.1332, "lat": 19.4326}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [

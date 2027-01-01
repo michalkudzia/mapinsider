@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import 'mapinsider_game.dart';
+import 'mapinsider_cities.dart';
 import 'guess_line_layer.dart';
 import 'map_markers.dart';
 import 'mapbox_map_view.dart';
@@ -13,13 +15,6 @@ import 'mapinsider_ui.dart';
 import 'auth_gate.dart';
 import 'auth_session.dart';
 import 'dzielnice_boundary_layer.dart';
-
-class _LoadedMapConfig {
-  const _LoadedMapConfig({required this.token, required this.cityViewports});
-
-  final String token;
-  final Map<String, CameraViewportState> cityViewports;
-}
 
 Map<String, CameraViewportState> _decodeCityViewports(String json) {
   final decoded = jsonDecode(json);
@@ -67,95 +62,6 @@ Map<String, CameraViewportState> _decodeCityViewports(String json) {
   return viewports;
 }
 
-class MapConfigLoader extends StatefulWidget {
-  const MapConfigLoader({
-    this.mapViewBuilder = buildMapboxMapView,
-    this.session,
-    this.onLogin,
-    this.onLogout,
-    this.isAuthenticating = false,
-    this.authError,
-    super.key,
-  });
-
-  final MapViewBuilder mapViewBuilder;
-  final AuthSession? session;
-  final Future<void> Function({
-    required String email,
-    required String password,
-    String? nickname,
-  })?
-  onLogin;
-  final Future<void> Function()? onLogout;
-  final bool isAuthenticating;
-  final String? authError;
-
-  @override
-  State<MapConfigLoader> createState() => _MapConfigLoaderState();
-}
-
-class _MapConfigLoaderState extends State<MapConfigLoader> {
-  late final Future<_LoadedMapConfig> _mapConfig = _loadMapConfig();
-
-  Future<_LoadedMapConfig> _loadMapConfig() async {
-    final files = await Future.wait([
-      rootBundle.loadString('assets/config.json'),
-      rootBundle.loadString('assets/cityviewports.json'),
-    ]);
-
-    final decodedConfig = jsonDecode(files[0]);
-    if (decodedConfig is! Map<String, dynamic>) {
-      throw const FormatException('Plik config.json musi zawierać obiekt JSON.');
-    }
-
-    final token = decodedConfig['mapbox_access_token'] ?? '';
-    if (token is! String) {
-      throw const FormatException('Token Mapbox w config.json musi być tekstem.');
-    }
-
-    return _LoadedMapConfig(
-      token: token,
-      cityViewports: _decodeCityViewports(files[1]),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<_LoadedMapConfig>(
-      future: _mapConfig,
-      builder: (context, snapshot) {
-        // 2. Stan: Dane się jeszcze ładują (Spinner)
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
-        }
-
-        // 3. Stan: Wystąpił błąd podczas wczytywania
-        if (snapshot.hasError) {
-          return Scaffold(body: Center(child: Text('Błąd ładowania konfiguracji: ${snapshot.error}')));
-        }
-
-        // 4. Stan: Sukces – dane zostały pobrane
-        final config = snapshot.data;
-        if (config == null || config.token.isEmpty) {
-          return const Scaffold(body: Center(child: Text('Brak tokenu Mapbox w pliku konfiguracyjnym.')));
-        }
-
-        // 5. Zwracamy właściwy widok aplikacji, przekazując gotowy token
-        return MapScreen(
-          cityViewports: config.cityViewports,
-          mapViewBuilder: widget.mapViewBuilder,
-          session: widget.session,
-          onLogin: widget.onLogin,
-          onLogout: widget.onLogout,
-          isAuthenticating: widget.isAuthenticating,
-          authError: widget.authError,
-        );
-      },
-    );
-  }
-}
-
-// Przykładowy docelowy widok mapy
 class MapScreen extends StatefulWidget {
   const MapScreen({
     required this.cityViewports,
@@ -186,20 +92,35 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  static const _cityDataFiles = {
-    'Warszawa': 'Warszawa/warszawa.json',
-    'Paryż': 'Paryż/paris.json',
-    'Londyn': 'Londyn/london.json',
-    'Chicago': 'Chicago/chicago.json',
-    'Bombaj': 'Bombaj/mumbai.json',
-    'Tokio': 'Tokio/tokio.json',
-    'Meksyk': 'Meksyk/mexico.json',
-  };
+  List<CityAssetEntry> _cityEntries = const [];
+  Future<void>? _cityInitFuture;
+
   static const _categoryDataKeys = {
     'beginner': 'poczatkujacy',
     'advanced': 'zaawansowany',
     'expert': 'ekspert',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    _cityInitFuture = _initCities();
+  }
+
+  Future<void> _initCities() async {
+    final entries = await discoverCitiesFromAssets();
+    if (!mounted) return;
+    setState(() {
+      _cityEntries = entries;
+    });
+    if (entries.isNotEmpty) {
+      final initialCity = entries.firstWhere(
+        (e) => e.name == 'Warszawa',
+        orElse: () => entries.first,
+      );
+      await _selectCity(initialCity.name);
+    }
+  }
 
   MapboxMap? _mapboxMap;
   final _game = TopoGuessGame();
@@ -212,7 +133,6 @@ class _MapScreenState extends State<MapScreen> {
   bool _hitModeEnabled = true;
   GuessTimerScope _guessTimerScope = GuessTimerScope.place;
   int _timeLimitSeconds = 30;
-  GroupGameSession? _groupSession;
   int? _completedGroupPlayerScore;
   bool _showGroupSummary = false;
   Map<String, List<MapPlace>>? _placesByCategory;
@@ -229,14 +149,23 @@ class _MapScreenState extends State<MapScreen> {
   int _citySelectionVersion = 0;
 
   Future<void> _selectCity(String city) async {
-    final viewport = widget.cityViewports[city];
-    if (viewport == null) {
+    var entry = _entryForCity(city);
+    if (entry == null && _cityInitFuture != null) {
+      await _cityInitFuture;
+      if (!mounted) return;
+      entry = _entryForCity(city);
+    }
+
+    final viewportConfig = entry?.viewport;
+    final fallbackViewport = widget.cityViewports[city];
+    if (viewportConfig == null && fallbackViewport == null) {
       throw StateError('Brak konfiguracji viewportu dla miasta "$city".');
     }
 
     final requestVersion = ++_citySelectionVersion;
     final placesByCategory = await _loadCityPlaces(city);
     if (!mounted || requestVersion != _citySelectionVersion) return;
+
     final places = _placesForSelectedCategories(placesByCategory, city: city);
     if (_selectedCategories.isNotEmpty && places.isEmpty) {
       throw StateError(
@@ -254,10 +183,33 @@ class _MapScreenState extends State<MapScreen> {
     if (mapboxMap == null) return;
 
     if (_isStyleLoaded) {
+      await _dzielniceBoundaryLayer.loadCity(
+        mapboxMap,
+        cityName: city,
+        geoJsonAsset: entry?.geoJsonAsset,
+      );
+      await _dzielniceBoundaryLayer.setVisible(mapboxMap, _showDistricts);
       await _renderSelectedPlaces();
     }
+
+    final cameraOptions = viewportConfig != null
+        ? CameraOptions(
+            center: Point(
+              coordinates: Position(viewportConfig.lng, viewportConfig.lat),
+            ),
+            zoom: viewportConfig.zoom,
+            bearing: viewportConfig.bearing,
+            pitch: viewportConfig.pitch,
+          )
+        : CameraOptions(
+            center: fallbackViewport!.center,
+            zoom: fallbackViewport.zoom,
+            bearing: fallbackViewport.bearing,
+            pitch: fallbackViewport.pitch,
+          );
+
     await mapboxMap.flyTo(
-      CameraOptions(center: viewport.center, zoom: viewport.zoom, bearing: viewport.bearing, pitch: viewport.pitch),
+      cameraOptions,
       MapAnimationOptions(duration: 1000),
     );
   }
@@ -282,12 +234,23 @@ class _MapScreenState extends State<MapScreen> {
     _isStyleLoaded = false;
 
     await _guessLineLayer.onStyleLoaded(mapboxMap);
-    await _dzielniceBoundaryLayer.onStyleLoaded(mapboxMap);
+
+    final cityInitFuture = _cityInitFuture;
+    if (cityInitFuture != null) await cityInitFuture;
+    if (!mounted || !identical(_mapboxMap, mapboxMap)) return;
+
+    final city = _selectedCity;
+    final requestVersion = ++_citySelectionVersion;
+    final entry = _entryForCity(city);
+    await _dzielniceBoundaryLayer.loadCity(
+      mapboxMap,
+      cityName: city,
+      geoJsonAsset: entry?.geoJsonAsset,
+    );
     await _dzielniceBoundaryLayer.setVisible(mapboxMap, _showDistricts);
+    if (!mounted || !identical(_mapboxMap, mapboxMap) || requestVersion != _citySelectionVersion) return;
 
     _isStyleLoaded = true;
-    final requestVersion = ++_citySelectionVersion;
-    final city = _selectedCity;
     final placesByCategory = await _loadCityPlaces(city);
     if (!mounted || requestVersion != _citySelectionVersion) return;
     _placesByCategory = placesByCategory;
@@ -365,7 +328,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _prepareNewRound({int? targetCount}) async {
-    final targets = _game.startNewRound(
+    final targets = _game.prepareNewRound(
       categories: _selectedCategories,
       targetCount: targetCount ?? _targetCount,
       categoryDataKeys: _categoryDataKeys,
@@ -412,9 +375,8 @@ class _MapScreenState extends State<MapScreen> {
       return;
     }
 
-    final groupSession = GroupGameSession(playerNames);
+    _game.startGroup(playerNames);
     setState(() {
-      _groupSession = groupSession;
       _completedGroupPlayerScore = null;
       _showGroupSummary = false;
     });
@@ -422,13 +384,8 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _advanceGroupPlayer() async {
-    final groupSession = _groupSession;
-    if (groupSession == null) {
-      throw StateError('Nie rozpoczęto gry grupowej.');
-    }
-
     setState(() {
-      groupSession.advanceToNextPlayer();
+      _game.advanceGroupPlayer();
       _completedGroupPlayerScore = null;
     });
     await _prepareNewRound();
@@ -440,7 +397,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Future<void> _finishGroup() async {
     setState(() {
-      _groupSession = null;
+      _game.finishGroup();
       _completedGroupPlayerScore = null;
       _showGroupSummary = false;
     });
@@ -470,7 +427,7 @@ class _MapScreenState extends State<MapScreen> {
       await _guessLineLayer.update(mapboxMap, targetPoint: target.point);
 
       final isFinalGuess = _remainingTargets.length == 1;
-      final targetDistrict = _districtModeEnabled && _selectedCity == 'Warszawa'
+      final targetDistrict = _districtModeEnabled && _entryForCity(_selectedCity)?.geoJsonAsset != null
           ? _dzielniceBoundaryLayer.districtAt(target.point)
           : null;
       final selectedDistrict = _selectedDistrict;
@@ -493,7 +450,7 @@ class _MapScreenState extends State<MapScreen> {
       );
       final distanceKm = result.distanceMeters / 1000;
       final remainingTargets = _remainingTargets.where((place) => place != target).toList();
-      final isGroupGameComplete = remainingTargets.isEmpty && _groupSession != null;
+      final isGroupGameComplete = remainingTargets.isEmpty && _game.groupSession != null;
 
       if (!mounted) return;
       setState(() {
@@ -501,11 +458,11 @@ class _MapScreenState extends State<MapScreen> {
         _selectedTarget = remainingTargets.isEmpty ? null : remainingTargets.first;
         _selectedDistrict = DzielniceBoundaryLayer.unknownAnswer;
         if (isGroupGameComplete) {
-          _groupSession!.recordCurrentPlayerScore(result.totalScore);
+          _game.groupSession!.recordCurrentPlayerScore(result.totalScore);
           _completedGroupPlayerScore = result.totalScore;
         }
       });
-      final groupSession = _groupSession;
+      final groupSession = _game.groupSession;
       if (groupSession != null) {
         debugPrint(
           '[group-score] ${groupSession.currentPlayer}, próba ${_game.attempts}: '
@@ -574,43 +531,45 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  CityAssetEntry? _entryForCity(String city) {
+    for (final entry in _cityEntries) {
+      if (entry.name == city) return entry;
+    }
+    return null;
+  }
+
   Future<Map<String, List<MapPlace>>> _loadCityPlaces(String city) async {
-    final dataFile = _cityDataFiles[city];
-    if (dataFile == null) {
+    final entry = _entryForCity(city);
+    final assetPath = entry?.jsonAsset;
+    if (assetPath == null) {
       throw StateError('Brak zestawu miejsc dla miasta "$city".');
     }
-
-    final decoded = jsonDecode(await rootBundle.loadString('assets/$dataFile'));
+    final decoded = jsonDecode(await rootBundle.loadString(assetPath));
     if (decoded is! Map<String, dynamic>) {
-      throw FormatException('Plik $dataFile musi zawierać obiekt JSON.');
+      throw FormatException('Plik $assetPath musi zawierać obiekt JSON.');
     }
-
     final categories = decoded['categories'];
     if (categories is! Map<String, dynamic>) {
-      throw FormatException('Plik $dataFile nie zawiera kategorii miejsc.');
+      throw FormatException('Plik $assetPath musi zawierać obiekt "categories".');
     }
-
     final placesByCategory = <String, List<MapPlace>>{};
-    for (final entry in categories.entries) {
-      final places = entry.value;
+    for (final categoryEntry in categories.entries) {
+      final places = categoryEntry.value;
       if (places is! List) {
-        throw FormatException('Kategoria "${entry.key}" musi być listą miejsc.');
+        throw FormatException('Kategoria "${categoryEntry.key}" musi być listą miejsc.');
       }
-
       final categoryPlaces = <MapPlace>[];
       for (var index = 0; index < places.length; index++) {
         final place = places[index];
         if (place is! Map<String, dynamic>) {
-          throw FormatException('Miejsce $index w kategorii "${entry.key}" jest nieprawidłowe.');
+          throw FormatException('Miejsce $index w kategorii "${categoryEntry.key}" jest nieprawidłowe.');
         }
-
         final name = place['name'];
         final latitude = place['lat'];
         final longitude = place['lng'];
         if (name is! String || latitude is! num || longitude is! num) {
-          throw FormatException('Miejsce $index w kategorii "${entry.key}" ma nieprawidłową nazwę lub współrzędne.');
+          throw FormatException('Miejsce $index w kategorii "${categoryEntry.key}" ma nieprawidłową nazwę lub współrzędne.');
         }
-
         categoryPlaces.add(
           MapPlace(
             name: name,
@@ -620,9 +579,8 @@ class _MapScreenState extends State<MapScreen> {
           ),
         );
       }
-      placesByCategory[entry.key] = categoryPlaces;
+      placesByCategory[categoryEntry.key] = categoryPlaces;
     }
-
     return placesByCategory;
   }
 
@@ -644,13 +602,15 @@ class _MapScreenState extends State<MapScreen> {
       showPoints: _showPoints,
       districtModeEnabled: _districtModeEnabled,
       hitModeEnabled: _hitModeEnabled,
-      districtNames: _districtModeEnabled && _selectedCity == 'Warszawa' ? _dzielniceBoundaryLayer.districtNames : const [],
+      districtNames: _districtModeEnabled && _entryForCity(_selectedCity)?.geoJsonAsset != null
+          ? _dzielniceBoundaryLayer.districtNames
+          : const [],
       selectedDistrict: _selectedDistrict,
       guessTimerScope: _guessTimerScope,
       timeLimitSeconds: _timeLimitSeconds,
-      groupPlayers: _groupSession?.players ?? const [],
-      groupCurrentPlayerIndex: _groupSession?.currentPlayerIndex ?? 0,
-      groupScores: _groupSession?.scores ?? const {},
+      groupPlayers: _game.groupSession?.players ?? const [],
+      groupCurrentPlayerIndex: _game.groupSession?.currentPlayerIndex ?? 0,
+      groupScores: _game.groupSession?.scores ?? const {},
       completedGroupPlayerScore: _completedGroupPlayerScore,
       showGroupSummary: _showGroupSummary,
       onToggleCategory: _toggleCategory,
@@ -681,64 +641,143 @@ class _MapScreenState extends State<MapScreen> {
 
 class MyApp extends StatelessWidget {
   const MyApp({
+    required this.configController,
     this.mapViewBuilder = buildMapboxMapView,
     super.key,
   });
 
+  final AppConfigController configController;
   final MapViewBuilder mapViewBuilder;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'MapInsider',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue), useMaterial3: true),
-      home: AuthGate(
-        gameBuilder:
-            ({
-              required AuthSession? session,
-              required Future<void> Function({
-                required String email,
-                required String password,
-                String? nickname,
-              })
-              onLogin,
-              required Future<void> Function() onLogout,
-              required bool isAuthenticating,
-              required String? authError,
-              required Key gameKey,
-            }) => MapConfigLoader(
-              key: gameKey,
-              mapViewBuilder: mapViewBuilder,
-              session: session,
-              onLogin: onLogin,
-              onLogout: session == null ? null : onLogout,
-              isAuthenticating: isAuthenticating,
-              authError: authError,
-            ),
+    return AppConfigScope(
+      controller: configController,
+      child: MaterialApp(
+        title: 'MapInsider',
+        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue), useMaterial3: true),
+        home: AuthGate(
+          gameBuilder:
+              ({
+                required AuthSession? session,
+                required Future<void> Function({
+                  required String email,
+                  required String password,
+                  String? nickname,
+                })
+                onLogin,
+                required Future<void> Function() onLogout,
+                required bool isAuthenticating,
+                required String? authError,
+                required Key gameKey,
+              }) => MapConfigLoader(
+                key: gameKey,
+                mapViewBuilder: mapViewBuilder,
+                session: session,
+                onLogin: onLogin,
+                onLogout: session == null ? null : onLogout,
+                isAuthenticating: isAuthenticating,
+                authError: authError,
+              ),
+        ),
       ),
     );
   }
 }
 
-Future<String> getMapboxAccessToken() async {
-  // Asynchroniczne wczytanie tokenu z pliku JSON w assets
-  String accessToken = "";
-  try {
-    final String jsonString = await rootBundle.loadString('assets/config.json');
-    final Map<String, dynamic> config = jsonDecode(jsonString);
-    accessToken = config['mapbox_access_token'] ?? '';
-  } catch (e) {
-    debugPrint("Błąd wczytywania pliku konfiguracyjnego: $e");
+class AppConfig {
+  const AppConfig({
+    this.mapboxAccessToken = '',
+    this.cityViewports = const {},
+    this.isLoaded = false,
+    this.error,
+  });
+
+  final String mapboxAccessToken;
+  final Map<String, CameraViewportState> cityViewports;
+  final bool isLoaded;
+  final String? error;
+}
+
+class AppConfigController extends ChangeNotifier {
+  AppConfig _config = const AppConfig();
+  AppConfig get config => _config;
+
+  bool _isLoading = false;
+
+  Future<void> load() async {
+    if (_isLoading) return;
+    _isLoading = true;
+    _config = AppConfig(
+      isLoaded: false,
+      mapboxAccessToken: _config.mapboxAccessToken,
+      cityViewports: _config.cityViewports,
+      error: null,
+    );
+
+    try {
+      final files = await Future.wait([
+        rootBundle.loadString('assets/config.json'),
+        rootBundle.loadString('assets/cityviewports.json'),
+      ]);
+      final decodedConfig = jsonDecode(files[0]);
+      if (decodedConfig is! Map<String, dynamic>) {
+        throw const FormatException('Plik config.json musi zawierać obiekt JSON.');
+      }
+      final rawToken = decodedConfig['mapbox_access_token'];
+      if (rawToken != null && rawToken is! String) {
+        throw const FormatException('Token Mapbox w config.json musi być tekstem.');
+      }
+      final token = (rawToken as String? ?? '').trim();
+      _config = AppConfig(
+        mapboxAccessToken: token,
+        cityViewports: _decodeCityViewports(files[1]),
+        isLoaded: true,
+      );
+    } catch (e) {
+      _config = AppConfig(
+        mapboxAccessToken: _config.mapboxAccessToken,
+        cityViewports: _config.cityViewports,
+        isLoaded: true,
+        error: e.toString(),
+      );
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
-  return accessToken;
+}
+
+class AppConfigScope extends InheritedNotifier<AppConfigController> {
+  const AppConfigScope({
+    required AppConfigController controller,
+    required super.child,
+    super.key,
+  }) : super(notifier: controller);
+
+  static AppConfig of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<AppConfigScope>();
+    assert(scope != null, 'Brak AppConfigScope w drzewie widgetów');
+    return scope!.notifier!.config;
+  }
 }
 
 void main() async {
   // Inicjalizacje platformowe Fluttera (wymagane przed operacjami asynchronicznymi w main)
   WidgetsFlutterBinding.ensureInitialized();
-  final String accessToken = await getMapboxAccessToken();
-  debugPrint("Access Token: $accessToken");
-  // Pass your access token to MapboxOptions so you can load a map
-  MapboxOptions.setAccessToken(accessToken);
-  runApp(const MyApp());
+
+  // 1. Błędy z drzewa widgetów Fluttera
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FLUTTER ERROR: ${details.exceptionAsString()}');
+  };
+
+  // 2. Niejawne błędy asynchroniczne (np. z Future, Timer, Mapbox)
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('ASYNC ERROR: $error\n$stack');
+    return true; // zapobiega twardemu zatrzymaniu
+  };
+  
+  final configController = AppConfigController()..load();
+  runApp(MyApp(configController: configController));
 }

@@ -1,5 +1,6 @@
 {
   "city": "Paryż",
+  "viewport": {"center": {"lng": 2.3522, "lat": 48.8566}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [

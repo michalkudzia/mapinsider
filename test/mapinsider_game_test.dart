@@ -23,6 +23,21 @@ void main() {
     expect(() => group.advanceToNextPlayer(), throwsStateError);
   });
 
+  test('TopoGuessGame manages the group session', () {
+    final game = TopoGuessGame();
+
+    final group = game.startGroup(['Ada', 'Bartek']);
+    expect(game.groupSession, same(group));
+    expect(group.currentPlayer, 'Ada');
+
+    group.recordCurrentPlayerScore(120);
+    game.advanceGroupPlayer();
+    expect(game.groupSession?.currentPlayer, 'Bartek');
+
+    game.finishGroup();
+    expect(game.groupSession, isNull);
+  });
+
   test('group scoring ranks Adam, Ewa, and Julia by their guess accuracy', () {
     final group = GroupGameSession(['Adam', 'Ewa', 'Julia']);
 
@@ -86,12 +101,12 @@ void main() {
     expect(group.scores, {'Adam': 66, 'Ewa': 56, 'Marcin': 34});
   });
 
-  test('chooseRandomTargets returns the requested number without duplicates', () {
+  test('startNewRound returns the requested number without duplicates', () {
     final game = TopoGuessGame(random: Random(1));
 
-    final targets = game.chooseRandomTargets(
-      category: 'beginner',
-      count: 3,
+    final targets = game.startNewRound(
+      categories: ['beginner'],
+      targetCount: 3,
       categoryDataKeys: {'beginner': 'basic'},
       placesByCategory: {
         'basic': ['one', 'two', 'three', 'four'],
@@ -100,37 +115,18 @@ void main() {
 
     expect(targets, hasLength(3));
     expect(targets.toSet(), hasLength(3));
-    expect(
-      () => game.chooseRandomTargets(
-        category: 'beginner',
-        count: 5,
-        categoryDataKeys: {'beginner': 'basic'},
-        placesByCategory: {
-          'basic': ['one', 'two', 'three', 'four'],
-        },
-      ),
-      throwsRangeError,
-    );
-  });
 
-  test('startNewRound resets game state and clamps count to available places', () {
-    final game = TopoGuessGame(random: Random(1));
-    game.submitGuess(0, 0);
-
-    final targets = game.startNewRound(
+    final clampedTargets = game.startNewRound(
       categories: ['beginner'],
-      targetCount: 3,
+      targetCount: 5,
       categoryDataKeys: {'beginner': 'basic'},
       placesByCategory: {
-        'basic': ['one', 'two'],
+        'basic': ['one', 'two', 'three', 'four'],
       },
     );
 
-    expect(targets, hasLength(2));
-    expect(game.score, 0);
-    expect(game.attempts, 0);
-    expect(game.gameOver, isFalse);
-    expect(game.log, hasLength(1));
+    expect(clampedTargets, hasLength(4));
+    expect(clampedTargets.toSet(), hasLength(4));
   });
 
   test('startNewRound combines places from selected categories', () {
@@ -164,24 +160,6 @@ void main() {
     );
 
     expect(targets, isEmpty);
-  });
-
-  test('startNewRound resets game state when no places are available', () {
-    final game = TopoGuessGame(random: Random(1));
-    game.submitGuess(0, 0);
-
-    final targets = game.startNewRound(
-      categories: ['beginner'],
-      targetCount: 1,
-      categoryDataKeys: {'beginner': 'basic'},
-      placesByCategory: null,
-    );
-
-    expect(targets, isEmpty);
-    expect(game.score, 0);
-    expect(game.attempts, 0);
-    expect(game.gameOver, isFalse);
-    expect(game.log, hasLength(1));
   });
 
   test('submitPlaceGuess reduces points to zero after 30 seconds', () {

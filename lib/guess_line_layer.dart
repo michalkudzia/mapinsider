@@ -1,9 +1,6 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:material_ui/material_ui.dart' show Color, Colors;
-import 'package:logging/logging.dart' show Level;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 final class GuessLineLayer {
@@ -46,17 +43,6 @@ final class GuessLineLayer {
       throw StateError('Źródło $_sourceId nie jest źródłem GeoJSON.');
     }
 
-    final clicked = clickedPoint?.coordinates;
-    final target = targetPoint?.coordinates;
-    final layerExists = await mapboxMap.styleLayerExists(_lineLayerId);
-    final dynamicData = await source.dynamicData;
-
-    debugPrint(
-      '[guess-line] clicked=(${clicked?.lng}, ${clicked?.lat}), '
-      'target=(${target?.lng}, ${target?.lat}), '
-      'layerExists=$layerExists, dynamicData=$dynamicData',
-    );
-
     final features = clickedPoint == null || targetPoint == null
         ? <Map<String, dynamic>>[]
         : [
@@ -72,30 +58,10 @@ final class GuessLineLayer {
               'properties': <String, dynamic>{},
             },
           ];
-    debugPrint('[guess-line] features=${features.length}');
 
     await source.updateGeoJSON(
       jsonEncode({'type': 'FeatureCollection', 'features': features}),
     );
-
-    developer.log(
-      'GeoJSON updated with ${features.length} features.',
-      name: 'guess-line',
-      level: Level.INFO.value,
-      stackTrace: StackTrace.current,
-    );
-
-    for (final property in ['visibility', 'line-color', 'line-width', 'line-opacity']) {
-      final value = await mapboxMap.getStyleLayerProperty(_lineLayerId, property);
-      debugPrint('[guess-line] $property=${value.value}');
-    }
-
-    final layerSource = await mapboxMap.getStyleLayerProperty(_lineLayerId, 'source');
-    final layerType = await mapboxMap.getStyleLayerProperty(_lineLayerId, 'type');
-    final sourceData = await mapboxMap.getStyleSourceProperty(_sourceId, 'data');
-
-    debugPrint('[guess-line] layer source=${layerSource.value}, type=${layerType.value}');
-    debugPrint('[guess-line] source data=${sourceData.value}');
   }
 
   Future<void> _ensureLayers(MapboxMap mapboxMap) async {

@@ -1,5 +1,6 @@
 {
   "city": "Warszawa",
+  "viewport": {"center": {"lng": 21.0122, "lat": 52.2297}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [

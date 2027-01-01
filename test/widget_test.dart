@@ -47,7 +47,6 @@ void main() {
     expect(find.text('Miejsce'), findsOneWidget);
     expect(find.text('Czas'), findsOneWidget);
     expect(tester.widget<DropdownButton<int>>(find.byKey(const ValueKey('round-time-limit'))).value, 30);
-    expect(find.text('Pokaż punkty'), findsNothing);
     expect(find.text('Liczba miejsc'), findsNothing);
     expect(find.text('Zaloguj'), findsOneWidget);
     await tester.tap(find.text('Runda'));
@@ -63,13 +62,8 @@ void main() {
     await tester.tap(find.text('60 s').last);
     await tester.pumpAndSettle();
     expect(tester.widget<DropdownButton<int>>(timeLimitDropdown).value, 60);
-    final backdropRect = tester.getRect(find.byKey(const ValueKey('settings-backdrop')));
-    await tester.tapAt(Offset(backdropRect.left + 10, backdropRect.center.dy));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Ustawienia gry'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CheckboxListTile), findsNWidgets(7));
+    expect(find.text('Pokaż punkty'), findsOneWidget);
+    expect(find.text('Pokaż dzielnice'), findsOneWidget);
     final pointsCheckbox = find.ancestor(
       of: find.text('Pokaż punkty'),
       matching: find.byType(CheckboxListTile),
@@ -101,6 +95,10 @@ void main() {
     );
     expect(tester.widget<CheckboxListTile>(districtModeCheckbox).value, isTrue);
     expect(tester.widget<CheckboxListTile>(hitModeCheckbox).value, isTrue);
+
+    final backdropRect = tester.getRect(find.byKey(const ValueKey('settings-backdrop')));
+    await tester.tapAt(Offset(backdropRect.left + 10, backdropRect.center.dy));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('target list stays visible and both selections can be changed', (WidgetTester tester) async {
@@ -166,6 +164,15 @@ void main() {
     await tester.ensureVisible(find.text('Grupa'));
     await tester.tap(find.text('Grupa'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Dodaj gracza'));
+    await tester.pumpAndSettle();
+    final newPlayerEditable = find.descendant(
+      of: find.byKey(const ValueKey('group-player-2')),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(newPlayerEditable).focusNode.hasFocus, isTrue);
+    await tester.tap(find.byTooltip('Usuń gracza 3'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('group-player-0')), ' Ada ');
     await tester.enterText(find.byKey(const ValueKey('group-player-1')), 'ada');
     await tester.tap(find.text('Rozpocznij'));
@@ -180,7 +187,7 @@ void main() {
     expect(find.text('Cel'), findsOneWidget);
     expect(find.text('Drugi cel'), findsOneWidget);
     expect(find.textContaining('Dzielnica celu'), findsOneWidget);
-    expect(find.byType(RadioListTile<MapPlace>), findsNWidgets(2));
+    expect(find.byType(RadioListTile<String>), findsNWidgets(2));
     await tester.ensureVisible(find.text('Drugi cel'));
     await tester.tap(find.text('Drugi cel'));
     await tester.pumpAndSettle();

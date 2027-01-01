@@ -1,6 +1,5 @@
 import 'dart:developer' as developer;
 
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:logging/logging.dart' show Level;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -10,19 +9,28 @@ import 'district_lookup.dart';
 final class DzielniceBoundaryLayer {
   static const unknownAnswer = DistrictLookup.unknownAnswer;
 
-  static const _sourceId = 'warszawa-dzielnice-source';
-  static const _fillLayerId = 'warszawa-dzielnice-fill';
-  static const _lineLayerId = 'warszawa-dzielnice-line';
+  static const _sourceId = 'city-districts-source';
+  static const _fillLayerId = 'city-districts-fill';
+  static const _lineLayerId = 'city-districts-line';
+  static const _emptyGeoJson = '{"type":"FeatureCollection","features":[]}';
 
   DistrictLookup? _districtLookup;
+  var _loadVersion = 0;
+  var _isLoaded = false;
 
   List<String> get districtNames => _districtLookup?.districtNames ?? const [];
 
-  Future<void> onStyleLoaded(MapboxMap mapboxMap) async {
-    final geoJson = await rootBundle.loadString(
-      'assets/Warszawa/warszawa-dzielnice.geojson',
-    );
-    _districtLookup = DistrictLookup.fromGeoJson(geoJson);
+  Future<void> loadCity(
+    MapboxMap mapboxMap, {
+    required String cityName,
+    required String? geoJsonAsset,
+  }) async {
+    final loadVersion = ++_loadVersion;
+    final geoJson = geoJsonAsset == null ? _emptyGeoJson : await rootBundle.loadString(geoJsonAsset);
+    if (loadVersion != _loadVersion) return;
+
+    _districtLookup = geoJsonAsset == null ? null : DistrictLookup.fromGeoJson(geoJson, cityName: cityName);
+    _isLoaded = true;
     await _ensureLayers(mapboxMap, geoJson);
   }
 
@@ -34,16 +42,17 @@ final class DzielniceBoundaryLayer {
       await mapboxMap.setStyleLayerProperty(
         layerId,
         'visibility',
-        visible ? 'visible' : 'none',
+        visible && _districtLookup != null ? 'visible' : 'none',
       );
     }
   }
 
   String? districtAt(Point point) {
-    final districtLookup = _districtLookup;
-    if (districtLookup == null) {
+    if (!_isLoaded) {
       throw StateError('Granice dzielnic nie zostały jeszcze załadowane.');
     }
+    final districtLookup = _districtLookup;
+    if (districtLookup == null) return null;
     return districtLookup.nameAt(
       point.coordinates.lng.toDouble(),
       point.coordinates.lat.toDouble(),
@@ -88,10 +97,9 @@ final class DzielniceBoundaryLayer {
       );
     }
 
-    debugPrint('[warszawa-dzielnice] boundaries loaded');
     developer.log(
-      'Warszawa districts GeoJSON loaded.',
-      name: 'warszawa-dzielnice',
+      'City districts GeoJSON loaded.',
+      name: 'city-districts',
       level: Level.INFO.value,
     );
   }

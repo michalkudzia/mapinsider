@@ -1,18 +1,19 @@
 import 'dart:convert';
 
 final class DistrictLookup {
-  DistrictLookup.fromGeoJson(String geoJson) : _districts = _parseGeoJson(geoJson);
+  DistrictLookup.fromGeoJson(String geoJson, {this.cityName = 'Warszawa'}) : _districts = _parseGeoJson(geoJson);
 
   static const unknownAnswer = 'Nie wiem';
 
   final List<_District> _districts;
+  final String cityName;
 
   List<String> get districtNames =>
-      _districts.where((district) => district.name != 'Warszawa').map((district) => district.name).toList(growable: false);
+      _districts.where((district) => district.name != cityName).map((district) => district.name).toList(growable: false);
 
   String? nameAt(double longitude, double latitude) {
     for (final district in _districts) {
-      if (district.name == 'Warszawa') continue;
+      if (district.name == cityName) continue;
       if (district.polygons.any((polygon) => _contains(polygon, longitude, latitude))) {
         return district.name;
       }
@@ -23,7 +24,7 @@ final class DistrictLookup {
   static List<_District> _parseGeoJson(String geoJson) {
     final decoded = jsonDecode(geoJson);
     if (decoded is! Map<String, dynamic> || decoded['type'] != 'FeatureCollection') {
-      throw const FormatException('Plik warszawa-dzielnice.geojson musi zawierać FeatureCollection.');
+      throw const FormatException('Plik GeoJSON musi zawierać FeatureCollection.');
     }
 
     final features = decoded['features'];
