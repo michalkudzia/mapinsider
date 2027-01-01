@@ -122,3 +122,6 @@ app.*.symbols
 
 # Local Copilot worktrees
 /copilot-worktrees/
+/.vs/CopilotSnapshots/
+/.idea/
+/windows/runner/.vs/CopilotSnapshots/
