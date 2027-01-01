@@ -96,13 +96,14 @@ class TopoGuessGame {
   }
 
   static int _distanceDeviationPoints(double distanceMeters) {
-    return max (0, (((defaultMaxDistanceMeters - distanceMeters)/defaultMaxDistanceMeters) * 100).round());
+    return max(0, (((defaultMaxDistanceMeters - distanceMeters) / defaultMaxDistanceMeters) * 100).round());
   }
 
   int score = 0;
   int attempts = 0;
   bool gameOver = false;
   List<String> log = [];
+  GroupGameSession? groupSession;
 
   TopoGuessGame({
     this.targetLat = 52.2297, // np. Pałac Kultury i Nauki w Warszawie
@@ -114,6 +115,7 @@ class TopoGuessGame {
     developer.log(log.toString(), name: 'TopoGuessGame');
   }
 
+/*
   List<T> chooseRandomTargets<T>({
     required String category,
     required int count,
@@ -136,6 +138,7 @@ class TopoGuessGame {
     final shuffledPlaces = List<T>.of(places)..shuffle(_random);
     return shuffledPlaces.take(count).toList();
   }
+  */
 
   List<T> startNewRound<T>({
     required Iterable<String> categories,
@@ -162,6 +165,36 @@ class TopoGuessGame {
     final shuffledPlaces = List<T>.of(places)..shuffle(_random);
     reset();
     return shuffledPlaces.take(count).toList();
+  }
+
+  List<T> prepareNewRound<T>({
+    required Iterable<String> categories,
+    required int targetCount,
+    required Map<String, String> categoryDataKeys,
+    required Map<String, List<T>>? placesByCategory,
+  }) {
+    return startNewRound(
+      categories: categories,
+      targetCount: targetCount,
+      categoryDataKeys: categoryDataKeys,
+      placesByCategory: placesByCategory,
+    );
+  }
+
+  GroupGameSession startGroup(Iterable<String> playerNames) {
+    return groupSession = GroupGameSession(playerNames);
+  }
+
+  void advanceGroupPlayer() {
+    final session = groupSession;
+    if (session == null) {
+      throw StateError('Nie rozpoczęto gry grupowej.');
+    }
+    session.advanceToNextPlayer();
+  }
+
+  void finishGroup() {
+    groupSession = null;
   }
 
   void reset() {
@@ -209,6 +242,7 @@ class TopoGuessGame {
     );
   }
 
+/*
   Map<String, dynamic> submitGuess(double userLat, double userLon) {
     attempts++;
     double distanceMeters = _calculateDistance(targetLat, targetLon, userLat, userLon);
@@ -231,6 +265,7 @@ class TopoGuessGame {
       "game_over": gameOver,
     };
   }
+  */
 
   double _calculateDistance(double lat1, double lon1, double lat2, double lon2) {
     const double r = 6371000; // promień Ziemi w metrach
@@ -244,6 +279,7 @@ class TopoGuessGame {
     return r * c;
   }
 
+/*
   Map<String, dynamic> getState() {
     return {
       "target_name": targetName,
@@ -253,4 +289,5 @@ class TopoGuessGame {
       "log": log,
     };
   }
+  */
 }

@@ -1,5 +1,6 @@
 {
   "city": "Bombaj",
+  "viewport": {"center": {"lng": 72.8777, "lat": 19.076}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [

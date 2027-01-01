@@ -1,5 +1,6 @@
 {
   "city": "Tokio",
+  "viewport": {"center": {"lng": 139.6917, "lat": 35.6895}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [

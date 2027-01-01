@@ -1,5 +1,6 @@
 {
   "city": "Londyn",
+  "viewport": {"center": {"lng": -0.1276, "lat": 51.5072}, "zoom": 10, "bearing": 0, "pitch": 0},
   "total_places": 100,
   "categories": {
     "poczatkujacy": [
