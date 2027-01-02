@@ -96,6 +96,17 @@ void main() {
     expect(tester.widget<CheckboxListTile>(districtModeCheckbox).value, isTrue);
     expect(tester.widget<CheckboxListTile>(hitModeCheckbox).value, isTrue);
 
+    await tester.drag(find.text('Pokaż dzielnice'), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    final settlementLabelCheckbox = find.byKey(const ValueKey('mapbox-layer-settlement-subdivision-label'));
+    final roadLabelCheckbox = find.byKey(const ValueKey('mapbox-layer-road-label'));
+    expect(tester.widget<CheckboxListTile>(settlementLabelCheckbox).value, isTrue);
+    expect(tester.widget<CheckboxListTile>(roadLabelCheckbox).value, isTrue);
+    await tester.ensureVisible(roadLabelCheckbox);
+    await tester.tap(roadLabelCheckbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(roadLabelCheckbox).value, isFalse);
+
     final backdropRect = tester.getRect(find.byKey(const ValueKey('settings-backdrop')));
     await tester.tapAt(Offset(backdropRect.left + 10, backdropRect.center.dy));
     await tester.pumpAndSettle();
@@ -125,8 +136,10 @@ void main() {
         home: MapInsiderUi(
           cityViewports: {'Warszawa': viewport},
           mapViewBuilder: (viewport, onMapCreated, onStyleLoaded) => const SizedBox(),
-          categoryKeys: const <String>[],
-          selectedCategories: const <String>{},
+          mapboxlayerKeys: const [],
+          selectedMapboxlayerKeys: const {},
+          difficultyKeys: const <String>[],
+          selectedDifficulties: const <String>{},
           availablePlaceCount: 1,
           targetCount: 1,
           remainingTargets: [target, otherTarget],
@@ -142,6 +155,7 @@ void main() {
           guessTimerScope: GuessTimerScope.place,
           timeLimitSeconds: 30,
           onToggleCategory: (category, selected) async {},
+          onToggleMapboxlayer: (layer, selected) async {},
           onToggleDistricts: (showDistricts) async {},
           onTogglePoints: (showPoints) async {},
           onToggleDistrictMode: (enabled) async {},
@@ -307,8 +321,10 @@ MapInsiderUi _groupOverlayUi({
   return MapInsiderUi(
     cityViewports: {'Warszawa': viewport},
     mapViewBuilder: (viewport, onMapCreated, onStyleLoaded) => const SizedBox(),
-    categoryKeys: const <String>[],
-    selectedCategories: const <String>{},
+    mapboxlayerKeys: const [],
+    selectedMapboxlayerKeys: const {},
+    difficultyKeys: const <String>[],
+    selectedDifficulties: const <String>{},
     availablePlaceCount: 0,
     targetCount: 1,
     remainingTargets: const [],
@@ -329,6 +345,7 @@ MapInsiderUi _groupOverlayUi({
     completedGroupPlayerScore: completedGroupPlayerScore,
     showGroupSummary: showGroupSummary,
     onToggleCategory: (category, selected) async {},
+    onToggleMapboxlayer: (layer, selected) async {},
     onToggleDistricts: (showDistricts) async {},
     onTogglePoints: (showPoints) async {},
     onToggleDistrictMode: (enabled) async {},

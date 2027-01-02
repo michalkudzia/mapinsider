@@ -19,8 +19,10 @@ class MapInsiderUi extends StatefulWidget {
   const MapInsiderUi({
     required this.cityViewports,
     required this.mapViewBuilder,
-    required this.categoryKeys,
-    required this.selectedCategories,
+    required this.mapboxlayerKeys,
+    required this.selectedMapboxlayerKeys,
+    required this.difficultyKeys,
+    required this.selectedDifficulties,
     required this.availablePlaceCount,
     required this.targetCount,
     required this.remainingTargets,
@@ -41,6 +43,7 @@ class MapInsiderUi extends StatefulWidget {
     this.completedGroupPlayerScore,
     this.showGroupSummary = false,
     required this.onToggleCategory,
+    required this.onToggleMapboxlayer,
     required this.onToggleDistricts,
     required this.onTogglePoints,
     required this.onToggleDistrictMode,
@@ -67,8 +70,10 @@ class MapInsiderUi extends StatefulWidget {
 
   final Map<String, CameraViewportState> cityViewports;
   final MapViewBuilder mapViewBuilder;
-  final Iterable<String> categoryKeys;
-  final Set<String> selectedCategories;
+  final Iterable<String> mapboxlayerKeys;
+  final Set<String> selectedMapboxlayerKeys;
+  final Iterable<String> difficultyKeys;
+  final Set<String> selectedDifficulties;
   final int availablePlaceCount;
   final int targetCount;
   final List<MapPlace> remainingTargets;
@@ -89,6 +94,7 @@ class MapInsiderUi extends StatefulWidget {
   final int? completedGroupPlayerScore;
   final bool showGroupSummary;
   final Future<void> Function(String category, bool selected) onToggleCategory;
+  final Future<void> Function(String layer, bool selected) onToggleMapboxlayer;
   final Future<void> Function(bool showDistricts) onToggleDistricts;
   final Future<void> Function(bool showPoints) onTogglePoints;
   final Future<void> Function(bool enabled) onToggleDistrictMode;
@@ -776,11 +782,11 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                             },
                                     ),
                                     const SizedBox(height: 12),
-                                    Text('Kategorie', style: Theme.of(context).textTheme.titleMedium),
-                                    for (final category in widget.categoryKeys)
+                                    Text('Trudność', style: Theme.of(context).textTheme.titleMedium),
+                                    for (final category in widget.difficultyKeys)
                                       CheckboxListTile(
                                         title: Text(category),
-                                        value: widget.selectedCategories.contains(category),
+                                        value: widget.selectedDifficulties.contains(category),
                                         dense: true,
                                         contentPadding: EdgeInsets.zero,
                                         controlAffinity: ListTileControlAffinity.leading,
@@ -789,6 +795,24 @@ class _MapInsiderUiState extends State<MapInsiderUi> {
                                             : (selected) async {
                                                 if (selected != null) {
                                                   await widget.onToggleCategory(category, selected);
+                                                }
+                                              },
+                                      ),
+                                    const SizedBox(height: 12),
+                                    Text('Warstwy', style: Theme.of(context).textTheme.titleMedium),
+                                    for (final layer in widget.mapboxlayerKeys)
+                                      CheckboxListTile(
+                                        key: ValueKey('mapbox-layer-$layer'),
+                                        title: Text(layer),
+                                        value: widget.selectedMapboxlayerKeys.contains(layer),
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        controlAffinity: ListTileControlAffinity.leading,
+                                        onChanged: widget.isSubmittingGuess
+                                            ? null
+                                            : (selected) async {
+                                                if (selected != null) {
+                                                  await widget.onToggleMapboxlayer(layer, selected);
                                                 }
                                               },
                                       ),

@@ -91,3 +91,4 @@ app.*.symbols
 /.idea/
 **/.vs/
 /copilot-worktrees/
+/lib/.vscode

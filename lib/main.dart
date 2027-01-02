@@ -100,6 +100,10 @@ class _MapScreenState extends State<MapScreen> {
     'advanced': 'zaawansowany',
     'expert': 'ekspert',
   };
+  static const _mapboxlayerKeys = [
+    'settlement-subdivision-label',
+    'road-label',
+  ];
 
   @override
   void initState() {
@@ -129,6 +133,7 @@ class _MapScreenState extends State<MapScreen> {
   final _dzielniceBoundaryLayer = DzielniceBoundaryLayer();
   bool _showDistricts = false;
   bool _showPoints = false;
+  Set<String> _selectedMapboxlayerKeys = Set<String>.of(_mapboxlayerKeys);
   bool _districtModeEnabled = true;
   bool _hitModeEnabled = true;
   GuessTimerScope _guessTimerScope = GuessTimerScope.place;
@@ -251,6 +256,14 @@ class _MapScreenState extends State<MapScreen> {
     if (!mounted || !identical(_mapboxMap, mapboxMap) || requestVersion != _citySelectionVersion) return;
 
     _isStyleLoaded = true;
+    await _setLayerVisibility(
+      _mapboxlayerKeys.where(_selectedMapboxlayerKeys.contains).toList(),
+      true,
+    );
+    await _setLayerVisibility(
+      _mapboxlayerKeys.where((layerId) => !_selectedMapboxlayerKeys.contains(layerId)).toList(),
+      false,
+    );
     final placesByCategory = await _loadCityPlaces(city);
     if (!mounted || requestVersion != _citySelectionVersion) return;
     _placesByCategory = placesByCategory;
@@ -288,6 +301,38 @@ class _MapScreenState extends State<MapScreen> {
     final mapboxMap = _mapboxMap;
     if (mapboxMap == null || !_isStyleLoaded) return;
     await _mapMarkers.setPlacesVisible(mapboxMap, showPoints);
+  }
+
+  Future<void> _toggleMapboxlayer(String layerId, bool visible) async {
+    if (!_mapboxlayerKeys.contains(layerId)) {
+      throw StateError('Nieznana warstwa Mapbox "$layerId".');
+    }
+
+    final selectedLayers = Set<String>.of(_selectedMapboxlayerKeys);
+    if (visible) {
+      selectedLayers.add(layerId);
+    } else {
+      selectedLayers.remove(layerId);
+    }
+    setState(() => _selectedMapboxlayerKeys = selectedLayers);
+
+    if (_isStyleLoaded) {
+      await _setLayerVisibility([layerId], visible);
+    }
+  }
+
+  Future<void> _setLayerVisibility(List<String> layerIds, bool visible) async {
+    final mapboxMap = _mapboxMap;
+    if (mapboxMap == null) return;
+
+    final visibility = visible ? 'visible' : 'none';
+    for (final id in layerIds) {
+      try {
+        await mapboxMap.setStyleLayerProperty(id, 'visibility', visibility);
+      } catch (_) {
+        // Ignore layers that aren't part of the current style.
+      }
+    }
   }
 
   Future<void> _toggleDistrictMode(bool enabled) async {
@@ -590,8 +635,10 @@ class _MapScreenState extends State<MapScreen> {
     return MapInsiderUi(
       cityViewports: widget.cityViewports,
       mapViewBuilder: widget.mapViewBuilder,
-      categoryKeys: _categoryDataKeys.keys,
-      selectedCategories: _selectedCategories,
+      mapboxlayerKeys: _mapboxlayerKeys,
+      selectedMapboxlayerKeys: _selectedMapboxlayerKeys,
+      difficultyKeys: _categoryDataKeys.keys,
+      selectedDifficulties: _selectedCategories,
       availablePlaceCount: availablePlaceCount,
       targetCount: _targetCount,
       remainingTargets: _remainingTargets,
@@ -614,6 +661,7 @@ class _MapScreenState extends State<MapScreen> {
       completedGroupPlayerScore: _completedGroupPlayerScore,
       showGroupSummary: _showGroupSummary,
       onToggleCategory: _toggleCategory,
+      onToggleMapboxlayer: _toggleMapboxlayer,
       onToggleDistricts: _toggleDistricts,
       onTogglePoints: _togglePoints,
       onToggleDistrictMode: _toggleDistrictMode,
@@ -777,7 +825,7 @@ void main() async {
     debugPrint('ASYNC ERROR: $error\n$stack');
     return true; // zapobiega twardemu zatrzymaniu
   };
-  
+
   final configController = AppConfigController()..load();
   runApp(MyApp(configController: configController));
 }
